@@ -101,12 +101,21 @@ export default function RootLayout() {
 
   useEffect(() => {
     isMountedRef.current = true;
-    const task = requestIdleCallback(() => {
-      void checkSubscription();
-    });
+    const task =
+      typeof requestIdleCallback === 'function'
+        ? requestIdleCallback(() => {
+            void checkSubscription();
+          })
+        : setTimeout(() => {
+            void checkSubscription();
+          }, 1);
 
     return () => {
-      cancelIdleCallback(task);
+      if (typeof cancelIdleCallback === 'function') {
+        cancelIdleCallback(task);
+      } else {
+        clearTimeout(task);
+      }
       isMountedRef.current = false;
     };
   }, [checkSubscription]);

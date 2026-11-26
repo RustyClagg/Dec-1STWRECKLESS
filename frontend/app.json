@@ -42,10 +42,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-image.jpg",
+          "image": "./assets/images/wreckless-splash-screen.png",
           "imageWidth": 280,
           "resizeMode": "contain",
-          "backgroundColor": "#121212"
+          "backgroundColor": "#111827"
         }
       ],
       "expo-web-browser",

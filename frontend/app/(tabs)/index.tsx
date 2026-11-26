@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
 import {
   Text,
   View,
@@ -13,6 +13,7 @@ import {
   Modal,
   Share,
   Image,
+  ImageBackground,
   Linking,
   useWindowDimensions,
 } from 'react-native';
@@ -23,7 +24,6 @@ import Slider from '@react-native-community/slider';
 import { useFocusEffect } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { getPreferredUnitSystem, savePreferredUnitSystem } from '@/lib/preferences';
-import MeasureScreen from './measure';
 import type { MeasureScreenHandle, Measurements } from './measure';
 import { useBeginnerGuide } from '@/lib/BeginnerGuideContext';
 import type { MotorcycleModel } from '@/lib/motorcycleData';
@@ -34,7 +34,7 @@ import Svg, {
   Text as SvgText,
   G,
   Polygon,
-  Rect,
+  Rect as SvgRect,
 } from 'react-native-svg';
 import * as Location from 'expo-location';
 import {
@@ -61,18 +61,114 @@ import {
   setLastNearbyAlertSentAt,
 } from '@/lib/appSupport';
 
+const MeasureScreen = lazy(() =>
+  import('./measure').then((module) => ({ default: module.default }))
+);
+
+interface VerticalSliderProps {
+  accessibilityLabel: string;
+  minimumValue: number;
+  maximumValue: number;
+  step: number;
+  value: number;
+  onValueChange: (value: number) => void;
+  testID: string;
+}
+
+function VerticalSlider({
+  accessibilityLabel,
+  minimumValue,
+  maximumValue,
+  step,
+  value,
+  onValueChange,
+  testID,
+}: VerticalSliderProps) {
+  const trackRef = useRef<View>(null);
+  const bounds = useRef({ top: 0, height: 0 });
+  const latestProps = useRef({ minimumValue, maximumValue, step, onValueChange });
+
+  useEffect(() => {
+    latestProps.current = { minimumValue, maximumValue, step, onValueChange };
+  }, [minimumValue, maximumValue, step, onValueChange]);
+
+  const updateValueAt = useCallback((pageY: number) => {
+    const { top, height } = bounds.current;
+    const usableHeight = height - 40;
+    if (usableHeight <= 0) {
+      return;
+    }
+
+    const { minimumValue, maximumValue, step, onValueChange } = latestProps.current;
+    const progress = Math.max(0, Math.min(1, (top + height - 20 - pageY) / usableHeight));
+    const rawValue = minimumValue + progress * (maximumValue - minimumValue);
+    const steppedValue = minimumValue + Math.round((rawValue - minimumValue) / step) * step;
+    onValueChange(Number(steppedValue.toFixed(4)));
+  }, []);
+
+  const progress =
+    maximumValue === minimumValue
+      ? 0
+      : Math.max(0, Math.min(1, (value - minimumValue) / (maximumValue - minimumValue)));
+
+  const handleAccessibilityAction = (event: { nativeEvent: { actionName: string } }) => {
+    const direction = event.nativeEvent.actionName === 'increment' ? 1 : -1;
+    const nextValue = Math.max(
+      minimumValue,
+      Math.min(maximumValue, value + direction * step)
+    );
+    onValueChange(Number(nextValue.toFixed(4)));
+  };
+
+  return (
+    <View
+      ref={trackRef}
+      onLayout={() => {
+        trackRef.current?.measureInWindow((_x, top, _width, height) => {
+          bounds.current = { top, height };
+        });
+      }}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderGrant={(event) => {
+        trackRef.current?.measureInWindow((_x, top, _width, height) => {
+          bounds.current = { top, height };
+          updateValueAt(event.nativeEvent.pageY);
+        });
+      }}
+      onResponderMove={(event) => updateValueAt(event.nativeEvent.pageY)}
+      onResponderTerminationRequest={() => false}
+      accessibilityRole="adjustable"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityValue={{ min: minimumValue, max: maximumValue, now: value }}
+      accessibilityActions={[
+        { name: 'increment', label: 'Increase value' },
+        { name: 'decrement', label: 'Decrease value' },
+      ]}
+      onAccessibilityAction={handleAccessibilityAction}
+      style={styles.verticalSliderTrackArea}
+      testID={testID}
+    >
+      <View pointerEvents="none" style={styles.verticalSliderTrack}>
+        <View style={[styles.verticalSliderFill, { height: `${progress * 100}%` }]} />
+        <View style={[styles.verticalSliderThumb, { bottom: `${progress * 100}%` }]} />
+      </View>
+    </View>
+  );
+}
+
 export default function Index() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isWideLayout = windowWidth >= 400 && windowWidth > windowHeight;
   const { startBeginnerGuide } = useBeginnerGuide();
   // Input states
-  const [rampHeight, setRampHeight] = useState('');
+  const [rampHeight, setRampHeight] = useState('23');
   const [rampAngle, setRampAngle] = useState('');
-  const [gapDistance, setGapDistance] = useState('');
+  const [gapDistance, setGapDistance] = useState('23');
   const [bikeWeight, setBikeWeight] = useState('');
   const [selectedMotorcycle, setSelectedMotorcycle] = useState<MotorcycleModel | null>(null);
   const [riderWeight, setRiderWeight] = useState('');
-  const [landingHeight, setLandingHeight] = useState('');
+  const [landingHeight, setLandingHeight] = useState('23');
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [inputStep, setInputStep] = useState(0);
 
@@ -81,7 +177,7 @@ export default function Index() {
   const [result, setResult] = useState<CalculationResult | null>(null);
   const [showResultsPage, setShowResultsPage] = useState(false);
   const [useMetric, setUseMetric] = useState(false);
-  const [inputMethod, setInputMethod] = useState<'manual' | 'measure'>('manual');
+  const [inputMethod, setInputMethod] = useState<'manual' | 'measure'>('measure');
   const measureScreenRef = useRef<MeasureScreenHandle>(null);
   const [animationProgress, setAnimationProgress] = useState(0);
   const [isAnimating, setIsAnimating] = useState(false);
@@ -171,6 +267,30 @@ export default function Index() {
 
   const updateUnitPreference = async (metric: boolean) => {
     const previousValue = useMetric;
+    if (previousValue !== metric) {
+      const convertDistanceValue = (value: string) => {
+        const parsed = Number.parseFloat(value);
+        if (!Number.isFinite(parsed)) {
+          return value;
+        }
+        const converted = metric ? parsed / 3.28084 : parsed * 3.28084;
+        return converted.toFixed(1);
+      };
+      const convertWeightValue = (value: string) => {
+        const parsed = Number.parseFloat(value);
+        if (!Number.isFinite(parsed)) {
+          return value;
+        }
+        const converted = metric ? parsed / 2.20462 : parsed * 2.20462;
+        return converted.toFixed(1);
+      };
+
+      setRampHeight((value) => convertDistanceValue(value));
+      setLandingHeight((value) => convertDistanceValue(value));
+      setGapDistance((value) => convertDistanceValue(value));
+      setBikeWeight((value) => convertWeightValue(value));
+      setRiderWeight((value) => convertWeightValue(value));
+    }
     setUseMetric(metric);
     try {
       await savePreferredUnitSystem(metric ? 'metric' : 'imperial');
@@ -353,26 +473,26 @@ export default function Index() {
     }
   }, [isAnimating, result]);
 
-  const validateInputs = (): boolean => {
-    if (!rampAngle || !gapDistance || !bikeWeight || !riderWeight) {
+  const validateInputs = (values = { rampAngle, gapDistance, bikeWeight, riderWeight }): boolean => {
+    if (!values.rampAngle || !values.gapDistance || !values.bikeWeight || !values.riderWeight) {
       Alert.alert('Missing Information', 'Please fill in all required fields (ramp angle, gap distance, bike weight, and rider weight).');
       return false;
     }
 
-    const angle = parseFloat(rampAngle);
+    const angle = parseFloat(values.rampAngle);
     if (angle <= 0 || angle >= 90) {
       Alert.alert('Invalid Angle', 'Ramp angle must be between 0 and 90 degrees.');
       return false;
     }
 
-    const gap = parseFloat(gapDistance);
+    const gap = parseFloat(values.gapDistance);
     if (!Number.isFinite(gap) || gap <= 0 || gap > 100) {
       Alert.alert('Invalid Distance', 'Gap distance must be between 1 and 100 feet.');
       return false;
     }
 
-    const bikeWeightValue = parseFloat(bikeWeight);
-    const riderWeightValue = parseFloat(riderWeight);
+    const bikeWeightValue = parseFloat(values.bikeWeight);
+    const riderWeightValue = parseFloat(values.riderWeight);
     if (
       !Number.isFinite(bikeWeightValue) ||
       bikeWeightValue <= 0 ||
@@ -386,8 +506,25 @@ export default function Index() {
     return true;
   };
 
-  const calculateSpeed = async () => {
-    if (!validateInputs()) return;
+  const calculateSpeed = async (measurements?: Measurements) => {
+    const convertDistance = (feet: number) => (useMetric ? feet * 0.3048 : feet);
+    const values = {
+      rampHeight: measurements?.rampHeight !== null && measurements?.rampHeight !== undefined
+        ? convertDistance(measurements.rampHeight).toFixed(2)
+        : rampHeight,
+      rampAngle: measurements?.rampAngle !== null && measurements?.rampAngle !== undefined
+        ? String(measurements.rampAngle)
+        : rampAngle,
+      gapDistance: measurements?.gapDistance !== null && measurements?.gapDistance !== undefined
+        ? convertDistance(measurements.gapDistance).toFixed(2)
+        : gapDistance,
+      bikeWeight,
+      riderWeight,
+      landingHeight: measurements?.landingHeight !== null && measurements?.landingHeight !== undefined
+        ? convertDistance(measurements.landingHeight).toFixed(2)
+        : landingHeight,
+    };
+    if (!validateInputs(values)) return;
 
     setIsLoading(true);
     stopPacing();
@@ -395,12 +532,12 @@ export default function Index() {
 
     try {
       const inputData: JumpCalculationInput = {
-        ramp_height: parseFloat(rampHeight) || 0,
-        ramp_angle: parseFloat(rampAngle),
-        gap_distance: useMetric ? parseFloat(gapDistance) / 3.28084 : parseFloat(gapDistance),
-        bike_weight: parseFloat(bikeWeight),
-        rider_weight: parseFloat(riderWeight),
-        landing_height: parseFloat(landingHeight) || 0,
+        ramp_height: parseFloat(values.rampHeight) || 0,
+        ramp_angle: parseFloat(values.rampAngle),
+        gap_distance: useMetric ? parseFloat(values.gapDistance) / 3.28084 : parseFloat(values.gapDistance),
+        bike_weight: parseFloat(values.bikeWeight),
+        rider_weight: parseFloat(values.riderWeight),
+        landing_height: parseFloat(values.landingHeight) || 0,
         unit_system: useMetric ? 'metric' : 'imperial',
       };
 
@@ -439,12 +576,12 @@ export default function Index() {
 
   const clearForm = () => {
     stopPacing();
-    setRampHeight('');
+    setRampHeight('23');
     setRampAngle('');
-    setGapDistance('');
+    setGapDistance('23');
     setBikeWeight('');
     setRiderWeight('');
-    setLandingHeight('');
+    setLandingHeight('23');
     setResult(null);
     setShowResultsPage(false);
     setAnimationProgress(0);
@@ -469,6 +606,11 @@ export default function Index() {
     setResult(null);
     setIsAnimating(false);
     setInputMethod('manual');
+  };
+
+  const completeMeasurements = (measurements: Measurements) => {
+    applyMeasurements(measurements);
+    void calculateSpeed(measurements);
   };
 
   const handleSave = async () => {
@@ -757,18 +899,6 @@ export default function Index() {
       icon: 'construct' as const,
     },
     {
-      key: 'rampAngle',
-      title: 'Ramp Angle',
-      label: 'Ramp Angle (degrees)',
-      value: rampAngle,
-      onChangeText: setRampAngle,
-      placeholder: 'e.g., 30',
-      keyboardType: 'decimal-pad' as const,
-      required: true,
-      helperText: 'Enter an angle greater than 0° and less than 90°.',
-      icon: 'trending-up' as const,
-    },
-    {
       key: 'landingHeight',
       title: 'Landing Height',
       label: `Landing Height Difference (${distanceUnit})`,
@@ -779,6 +909,32 @@ export default function Index() {
       required: false,
       helperText: 'Optional. Slide left for a lower landing and right for a higher one.',
       icon: 'arrow-down' as const,
+    },
+    {
+      key: 'gapDistance',
+      title: 'Gap Distance',
+      label: `Gap Distance (${distanceUnit})`,
+      value: gapDistance,
+      onChangeText: setGapDistance,
+      placeholder: useMetric ? '0 - 30 m' : '0 - 100 ft',
+      keyboardType: 'decimal-pad' as const,
+      required: true,
+      helperText: useMetric
+        ? 'Converted to meters for this calculation.'
+        : 'A value above 0 is required to calculate.',
+      icon: 'resize' as const,
+    },
+    {
+      key: 'rampAngle',
+      title: 'Ramp Angle',
+      label: 'Ramp Angle (degrees)',
+      value: rampAngle,
+      onChangeText: setRampAngle,
+      placeholder: 'e.g., 30',
+      keyboardType: 'decimal-pad' as const,
+      required: true,
+      helperText: 'Enter an angle greater than 0° and less than 90°.',
+      icon: 'trending-up' as const,
     },
     {
       key: 'bikeWeight',
@@ -806,33 +962,20 @@ export default function Index() {
       helperText: 'Synced from Rider Profile. Editable for this calculation.',
       icon: 'person' as const,
     },
-    {
-      key: 'gapDistance',
-      title: 'Gap Distance',
-      label: 'Gap Distance (ft)',
-      value: gapDistance,
-      onChangeText: setGapDistance,
-      placeholder: '0 - 100 ft',
-      keyboardType: 'decimal-pad' as const,
-      required: true,
-      helperText: useMetric
-        ? 'Converted to meters for this calculation.'
-        : 'A value above 0 is required to calculate.',
-      icon: 'resize' as const,
-    },
   ];
   const currentInputStep = inputSteps[inputStep];
   const isGapDistanceStep = currentInputStep.key === 'gapDistance';
+  const isFinalInputStep = inputStep === inputSteps.length - 1;
   const currentSlider = (() => {
     switch (currentInputStep.key) {
       case 'rampHeight':
         return {
           accessibilityLabel: 'Ramp height',
           min: 0,
-          max: useMetric ? 6 : 20,
+          max: useMetric ? 10 : 30,
           step: 0.1,
           value: Math.min(
-            useMetric ? 6 : 20,
+            useMetric ? 10 : 30,
             Math.max(0, Number.parseFloat(rampHeight) || 0)
           ),
           formatValue: (value: number) => `${value.toFixed(1)} ${distanceUnit}`,
@@ -850,23 +993,26 @@ export default function Index() {
         };
       case 'gapDistance':
         return {
-          accessibilityLabel: 'Gap distance in feet',
+          accessibilityLabel: `Gap distance in ${distanceUnit}`,
           min: 0,
-          max: 100,
+          max: useMetric ? 30 : 100,
           step: 1,
-          value: Math.min(100, Math.max(0, Number.parseFloat(gapDistance) || 0)),
-          formatValue: (value: number) => `${Math.round(value)} ft`,
+          value: Math.min(
+            useMetric ? 30 : 100,
+            Math.max(0, Number.parseFloat(gapDistance) || 0)
+          ),
+          formatValue: (value: number) => `${Math.round(value)} ${distanceUnit}`,
           onValueChange: (value: number) => setGapDistance(String(Math.round(value))),
         };
       case 'landingHeight':
         return {
           accessibilityLabel: 'Landing height difference',
-          min: useMetric ? -6 : -20,
-          max: useMetric ? 6 : 20,
+          min: useMetric ? -10 : -30,
+          max: useMetric ? 10 : 30,
           step: 0.1,
           value: Math.min(
-            useMetric ? 6 : 20,
-            Math.max(useMetric ? -6 : -20, Number.parseFloat(landingHeight) || 0)
+            useMetric ? 10 : 30,
+            Math.max(useMetric ? -10 : -30, Number.parseFloat(landingHeight) || 0)
           ),
           formatValue: (value: number) =>
             `${value > 0 ? '+' : ''}${value.toFixed(1)} ${distanceUnit}`,
@@ -903,6 +1049,7 @@ export default function Index() {
     }
   })();
   const isSliderStep = currentSlider !== null;
+  const showManualOverview = inputStep < 3;
 
   const advanceInputStep = () => {
     if (!currentInputStep) {
@@ -1068,7 +1215,7 @@ export default function Index() {
         </View>
 
         <Svg width={svgWidth} height={svgHeight} style={styles.svg}>
-          <Rect x="0" y="0" width={svgWidth} height={svgHeight} rx="10" fill="#091720" />
+          <SvgRect x="0" y="0" width={svgWidth} height={svgHeight} rx="10" fill="#091720" />
           <Path
             d={`M ${transformX(0)} ${transformY(0)} L ${transformX(rampLength)} ${transformY(0)} L ${transformX(rampLength)} ${svgHeight - plotBottom} L ${transformX(0)} ${svgHeight - plotBottom} Z`}
             fill="#18332C"
@@ -1368,14 +1515,14 @@ export default function Index() {
           onPress={() => void logSimulatedJump()}
           disabled={isLoggingSimulatedJump}
           accessibilityRole="button"
-          accessibilityLabel="Log simulator values as a completed jump for the active bike"
+          accessibilityLabel="Save jump"
         >
           {isLoggingSimulatedJump ? (
             <ActivityIndicator color="#07111E" />
           ) : (
             <>
               <Ionicons name="add-circle" size={20} color="#07111E" />
-              <Text style={styles.logSimulatedJumpButtonText}>Log Simulator Values to Jump Log</Text>
+              <Text style={styles.logSimulatedJumpButtonText}>Save jump</Text>
             </>
           )}
         </TouchableOpacity>
@@ -1389,9 +1536,9 @@ export default function Index() {
       <StatusBar style="light" />
       <View pointerEvents="none" style={styles.logoWatermarkContainer}>
         <Image
-          source={require('../../assets/images/wreckless-logo.jpg')}
+          source={require('../../assets/images/wreckless-jump-calculator.jpeg')}
           style={styles.logoWatermark}
-          resizeMode="contain"
+          resizeMode="cover"
           accessibilityIgnoresInvertColors
         />
       </View>
@@ -1402,7 +1549,12 @@ export default function Index() {
         <View
           accessibilityRole="header"
           accessibilityLabel="WreckLess Jump Calculator"
-          style={styles.sloganHeader}
+          style={[
+            styles.sloganHeader,
+            showManualOverview &&
+              inputMethod === 'manual' &&
+              styles.manualOverviewHeaderHidden,
+          ]}
         >
           <View style={styles.sloganCopy}>
             <Image
@@ -1431,6 +1583,7 @@ export default function Index() {
               onPress={() => {
                 measureScreenRef.current?.stopAngleMeasurement();
                 setInputMethod('manual');
+                setInputStep(0);
               }}
               style={[styles.inputMethodTab, inputMethod === 'manual' && styles.inputMethodTabActive]}
             >
@@ -1487,6 +1640,116 @@ export default function Index() {
           ]}
           showsVerticalScrollIndicator={false}
         >
+          {showManualOverview ? (
+            <View style={styles.manualOverview}>
+              <ImageBackground
+                source={require('../../assets/images/manual-jump-background.webp')}
+                resizeMode="cover"
+                style={styles.manualRampPhoto}
+                imageStyle={styles.manualRampPhotoImage}
+              >
+                <View style={styles.manualRampShade} />
+
+                <View style={styles.manualRampHeightPanel}>
+                  <Text style={styles.manualSliderTitle}>Ramp Height</Text>
+                  <Text style={styles.manualSliderValue}>
+                    {rampHeight ? Number(rampHeight).toFixed(useMetric ? 1 : 0) : '23'} {distanceUnit}
+                  </Text>
+                  <View style={styles.verticalSliderContainer}>
+                    <VerticalSlider
+                      accessibilityLabel="Ramp height"
+                      minimumValue={0}
+                      maximumValue={useMetric ? 10 : 30}
+                      step={useMetric ? 0.1 : 1}
+                      value={Math.min(
+                        useMetric ? 10 : 30,
+                        Math.max(0, Number.parseFloat(rampHeight) || 0)
+                      )}
+                      onValueChange={(value) =>
+                        setRampHeight(value.toFixed(useMetric ? 1 : 0))
+                      }
+                      testID="rampHeight-overview-slider"
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.manualGapPanel}>
+                  <Text style={styles.manualSliderTitle}>Gap Distance</Text>
+                  <Text style={styles.manualGapValue}>
+                    {gapDistance ? Number(gapDistance).toFixed(useMetric ? 1 : 0) : '23'} {distanceUnit}
+                  </Text>
+                  <Slider
+                    accessibilityLabel="Gap distance"
+                    minimumValue={0}
+                    maximumValue={useMetric ? 30 : 100}
+                    step={useMetric ? 0.1 : 1}
+                    value={Math.min(
+                      useMetric ? 30 : 100,
+                      Math.max(0, Number.parseFloat(gapDistance) || 0)
+                    )}
+                    onValueChange={(value) =>
+                      setGapDistance(value.toFixed(useMetric ? 1 : 0))
+                    }
+                    minimumTrackTintColor="#D4F66E"
+                    maximumTrackTintColor="#35515A"
+                    thumbTintColor="#D4F66E"
+                    thumbSize={28}
+                    style={styles.manualHorizontalSlider}
+                    testID="gapDistance-overview-slider"
+                  />
+                </View>
+
+                <View style={styles.manualLandingPanel}>
+                  <Text style={styles.manualSliderTitle}>Landing</Text>
+                  <Text style={styles.manualSliderValue}>
+                    {landingHeight
+                      ? `${Number(landingHeight) > 0 ? '+' : ''}${Number(landingHeight).toFixed(useMetric ? 1 : 0)}`
+                      : '23'} {distanceUnit}
+                  </Text>
+                  <View style={styles.verticalSliderContainer}>
+                    <VerticalSlider
+                      accessibilityLabel="Landing height difference"
+                      minimumValue={useMetric ? -10 : -30}
+                      maximumValue={useMetric ? 10 : 30}
+                      step={useMetric ? 0.1 : 1}
+                      value={Math.min(
+                        useMetric ? 10 : 30,
+                        Math.max(
+                          useMetric ? -10 : -30,
+                            Number.parseFloat(landingHeight) || 0
+                        )
+                      )}
+                      onValueChange={(value) =>
+                        setLandingHeight(value.toFixed(useMetric ? 1 : 0))
+                      }
+                      testID="landingHeight-overview-slider"
+                    />
+                  </View>
+                </View>
+              </ImageBackground>
+
+              <View style={styles.manualOverviewActions}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={clearForm}
+                  style={styles.inputWizardResetButton}
+                >
+                  <Ionicons name="refresh" size={16} color="#A8B5C4" />
+                  <Text style={styles.inputWizardResetText}>Reset Fields</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Next, enter ramp angle"
+                  onPress={() => setInputStep(3)}
+                  disabled={isLoading}
+                  style={styles.manualNextButton}
+                >
+                  <Text style={styles.inputWizardNextText}>Next</Text>
+                  <Ionicons name="arrow-forward" size={20} color="#D4F66E" />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
           <View style={styles.inputWizard}>
               <View style={styles.inputWizardProgress}>
                 <Text style={styles.inputWizardStepText}>
@@ -1562,7 +1825,7 @@ export default function Index() {
                         <TouchableOpacity
                           accessibilityRole="button"
                           accessibilityLabel="Submit jump calculation"
-                          onPress={calculateSpeed}
+                          onPress={() => void calculateSpeed()}
                           disabled={isLoading}
                           style={[styles.inputWizardNextButton, styles.gapSliderSubmitButton]}
                         >
@@ -1570,8 +1833,8 @@ export default function Index() {
                             <ActivityIndicator color="#07111E" />
                           ) : (
                             <>
-                              <Text style={styles.inputWizardNextText}>How Fast?</Text>
-                              <Ionicons name="calculator" size={20} color="#07111E" />
+                              <Text style={styles.inputWizardNextText}>Calculate</Text>
+                              <Ionicons name="calculator" size={20} color="#D4F66E" />
                             </>
                           )}
                         </TouchableOpacity>
@@ -1631,15 +1894,31 @@ export default function Index() {
               {!isGapDistanceStep && (
                 <TouchableOpacity
                   accessibilityRole="button"
-                  onPress={advanceInputStep}
+                  accessibilityLabel={
+                    isFinalInputStep ? 'Calculate jump and show results' : 'Next input'
+                  }
+                  onPress={isFinalInputStep ? () => void calculateSpeed() : advanceInputStep}
                   disabled={isLoading}
                   style={styles.inputWizardNextButton}
                 >
-                  <Text style={styles.inputWizardNextText}>Next</Text>
-                  <Ionicons name="arrow-forward" size={20} color="#07111E" />
+                  {isLoading ? (
+                    <ActivityIndicator color="#07111E" />
+                  ) : (
+                    <>
+                      <Text style={styles.inputWizardNextText}>
+                        {isFinalInputStep ? 'Calculate' : 'Next'}
+                      </Text>
+                      <Ionicons
+                        name={isFinalInputStep ? 'calculator' : 'arrow-forward'}
+                        size={20}
+                        color="#D4F66E"
+                      />
+                    </>
+                  )}
                 </TouchableOpacity>
               )}
           </View>
+          )}
 
           {/* Results page */}
           <Modal
@@ -1850,17 +2129,17 @@ export default function Index() {
         </ScrollView>
         </View>
 
-        <View
-          style={[
-            styles.measureContent,
-            { display: inputMethod === 'measure' ? 'flex' : 'none' },
-          ]}
-        >
-          <MeasureScreen
-            ref={measureScreenRef}
-            onUseMeasurements={applyMeasurements}
-          />
-        </View>
+        {inputMethod === 'measure' && (
+          <View style={styles.measureContent}>
+            <Suspense fallback={<ActivityIndicator color="#A6D608" />}>
+              <MeasureScreen
+                ref={measureScreenRef}
+                onUseMeasurements={applyMeasurements}
+                onCompleteMeasurements={completeMeasurements}
+              />
+            </Suspense>
+          </View>
+        )}
         <View style={styles.disclaimerFooter}>
           <Ionicons name="information-circle" size={16} color="#A6D608" />
           <Text style={styles.disclaimerText}>
@@ -2043,7 +2322,7 @@ export default function Index() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#080d12',
+    backgroundColor: 'transparent',
   },
   keyboardView: {
     flex: 1,
@@ -2054,12 +2333,7 @@ const styles = StyleSheet.create({
     minHeight: 68,
     paddingVertical: 4,
     paddingHorizontal: 10,
-    backgroundColor: '#0b151d',
-    borderBottomWidth: 2,
-    borderBottomColor: '#244d64',
-    shadowColor: '#38bdf8',
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
+    backgroundColor: 'transparent',
   },
   sloganCopy: {
     flex: 1,
@@ -2075,10 +2349,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#00d8ff',
-    borderRadius: 8,
-    backgroundColor: '#101b24',
+    backgroundColor: 'transparent',
+    shadowColor: '#A6D608',
+    shadowOpacity: 0.55,
+    shadowRadius: 8,
   },
   sloganFirstLine: {
     color: '#F5FAF8',
@@ -2088,6 +2362,9 @@ const styles = StyleSheet.create({
   },
   brandName: {
     color: '#A6D608',
+  },
+  manualOverviewHeaderHidden: {
+    display: 'none',
   },
   controlsRow: {
     flexDirection: 'row',
@@ -2104,13 +2381,10 @@ const styles = StyleSheet.create({
   inputMethodTabs: {
     flex: 1,
     flexDirection: 'row',
-    gap: 2,
-    padding: 3,
+    gap: 10,
     minHeight: 46,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#31566A',
-    backgroundColor: '#101923',
+    alignItems: 'center',
+    backgroundColor: 'transparent',
   },
   inputMethodTab: {
     flex: 1,
@@ -2118,16 +2392,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 5,
-    borderRadius: 9,
+    backgroundColor: 'transparent',
   },
   inputMethodTabActive: {
-    backgroundColor: '#b7d82b',
-    borderWidth: 2,
-    borderTopColor: '#e8ff79',
-    borderBottomColor: '#667a16',
-    borderLeftColor: '#8faa20',
-    borderRightColor: '#8faa20',
-    borderRadius: 6,
+    backgroundColor: 'transparent',
   },
   inputMethodTitle: {
     color: '#aebbc4',
@@ -2138,7 +2406,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   inputMethodTextActive: {
-    color: '#091016',
+    color: '#D4F66E',
+    textShadowColor: '#A6D608',
+    textShadowRadius: 10,
   },
   inputMethodContent: {
     flex: 1,
@@ -2150,6 +2420,7 @@ const styles = StyleSheet.create({
   },
   measureContent: {
     flex: 1,
+    backgroundColor: 'transparent',
   },
   scrollView: {
     flex: 1,
@@ -2170,14 +2441,14 @@ const styles = StyleSheet.create({
   logoWatermarkContainer: {
     position: 'absolute',
     top: 0,
-    left: '-25%',
-    width: '150%',
-    height: 620,
+    right: 0,
+    bottom: 0,
+    left: 0,
   },
   logoWatermark: {
     width: '100%',
     height: '100%',
-    opacity: 0.06,
+    opacity: 0.34,
   },
   title: {
     fontSize: 26,
@@ -2195,13 +2466,10 @@ const styles = StyleSheet.create({
   toggleContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0b151f',
-    borderColor: '#2b4d60',
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 3,
+    backgroundColor: 'transparent',
+    padding: 2,
     marginBottom: 0,
-    gap: 2,
+    gap: 6,
   },
   unitLabel: {
     color: '#aebbc4',
@@ -2222,7 +2490,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   toggleActive: {
-    backgroundColor: '#b7d82b',
+    backgroundColor: 'transparent',
   },
   toggleText: {
     color: '#aebbc4',
@@ -2231,11 +2499,166 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   toggleTextActive: {
-    color: '#07111E',
+    color: '#D4F66E',
+    textShadowColor: '#A6D608',
+    textShadowRadius: 8,
   },
   formContainer: {
     gap: 10,
     marginBottom: 6,
+  },
+  manualOverview: {
+    flex: 1,
+    gap: 12,
+    paddingVertical: 8,
+    overflow: 'hidden',
+    borderRadius: 12,
+  },
+  manualRampPhoto: {
+    flex: 1,
+    minHeight: 430,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  manualRampPhotoImage: {
+    borderRadius: 12,
+  },
+  manualRampShade: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(5, 12, 16, 0.18)',
+  },
+  manualRampHeightPanel: {
+    position: 'absolute',
+    left: 10,
+    top: 18,
+    width: 112,
+    minHeight: 300,
+    alignItems: 'center',
+    paddingTop: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(8, 17, 22, 0.82)',
+  },
+  verticalSliderContainer: {
+    width: 112,
+    height: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verticalSliderTrackArea: {
+    width: '100%',
+    height: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verticalSliderTrack: {
+    position: 'relative',
+    width: 8,
+    height: 180,
+    borderRadius: 4,
+    backgroundColor: '#35515A',
+  },
+  verticalSliderFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 4,
+    backgroundColor: '#D4F66E',
+  },
+  verticalSliderThumb: {
+    position: 'absolute',
+    left: -10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#F3FFB0',
+    backgroundColor: '#D4F66E',
+    transform: [{ translateY: 14 }],
+  },
+  manualGapPanel: {
+    position: 'absolute',
+    left: 126,
+    right: 126,
+    top: 18,
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(8, 17, 22, 0.88)',
+  },
+  manualHorizontalSlider: {
+    width: '100%',
+    minHeight: 44,
+  },
+  manualLandingPanel: {
+    position: 'absolute',
+    right: 10,
+    top: 18,
+    width: 112,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(8, 17, 22, 0.82)',
+  },
+  manualSliderTitle: {
+    color: '#0B1118',
+    fontFamily: 'TekoBold',
+    fontSize: 26,
+    fontStyle: 'italic',
+    textShadowColor: '#FFFFFF',
+    textShadowRadius: 3,
+  },
+  manualSliderValue: {
+    color: '#0B1118',
+    fontFamily: 'TekoBold',
+    fontSize: 28,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    textShadowColor: '#FFFFFF',
+    textShadowRadius: 4,
+  },
+  manualGapValue: {
+    color: '#0B1118',
+    fontFamily: 'TekoBold',
+    fontSize: 30,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    textShadowColor: '#FFFFFF',
+    textShadowRadius: 4,
+  },
+  manualSlider: {
+    width: '100%',
+    minHeight: 44,
+  },
+  manualOverviewActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    zIndex: 3,
+    backgroundColor: '#081116',
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderTopWidth: 2,
+    borderTopColor: '#A6D608',
+  },
+  manualNextButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minWidth: 150,
+    minHeight: 56,
+    borderRadius: 12,
+    backgroundColor: '#A6D608',
+    borderWidth: 2,
+    borderTopColor: '#DFFF64',
+    borderBottomColor: '#607900',
+    borderLeftColor: '#8FB200',
+    borderRightColor: '#8FB200',
   },
   inputWizard: {
     flex: 1,
@@ -2255,12 +2678,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   inputWizardProgressTrack: {
-    height: 8,
+    height: 4,
     overflow: 'hidden',
     borderRadius: 2,
-    borderWidth: 1,
-    borderColor: '#31566A',
-    backgroundColor: '#0d1822',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
   inputWizardProgressFill: {
     height: '100%',
@@ -2275,20 +2696,9 @@ const styles = StyleSheet.create({
     minHeight: 250,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#101c27',
-    borderColor: '#3aaed0',
-    borderWidth: 3,
-    borderTopColor: '#7bdcff',
-    borderRightColor: '#1d5d78',
-    borderBottomColor: '#4d7182',
-    borderLeftColor: '#4d7182',
-    borderRadius: 12,
+    backgroundColor: 'transparent',
     paddingHorizontal: 18,
     paddingVertical: 12,
-    shadowColor: '#3CC9FF',
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    elevation: 8,
   },
   inputSliderCard: {
     minHeight: 0,
@@ -2422,16 +2832,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: '#b7d82b',
-    borderWidth: 3,
-    borderTopColor: '#efff96',
-    borderBottomColor: '#667a16',
-    borderLeftColor: '#94b421',
-    borderRightColor: '#94b421',
-    borderRadius: 8,
+    backgroundColor: 'transparent',
     paddingHorizontal: 18,
-    paddingVertical: 14,
+    paddingVertical: 10,
     marginBottom: 8,
+    shadowColor: '#A6D608',
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
   },
   gapSliderSubmitButton: {
     flexShrink: 0,
@@ -2442,11 +2849,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   inputWizardNextText: {
-    color: '#07111E',
+    color: '#D4F66E',
     fontFamily: 'TekoBold',
     fontSize: 28,
     fontStyle: 'italic',
     letterSpacing: 1,
+    textShadowColor: '#A6D608',
+    textShadowRadius: 8,
   },
   wideFormContainer: {
     gap: 6,

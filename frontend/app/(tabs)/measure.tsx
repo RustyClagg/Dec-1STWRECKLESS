@@ -42,13 +42,12 @@ export interface MeasureScreenHandle {
 
 interface MeasureScreenProps {
   onUseMeasurements?: (measurements: Measurements) => void;
+  onCompleteMeasurements?: (measurements: Measurements) => void;
 }
 
 const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
-  function MeasureScreen({ onUseMeasurements }, ref) {
-  const [mode, setMode] = useState<MeasureMode>(
-    Platform.OS === 'web' ? 'photo' : 'sensor'
-  );
+  function MeasureScreen({ onUseMeasurements, onCompleteMeasurements }, ref) {
+  const [mode, setMode] = useState<MeasureMode>('sensor');
 
   // Angle measurement states
   const [isCalibrating, setIsCalibrating] = useState(false);
@@ -133,7 +132,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
     if (currentAngle !== null) {
       setMeasurements(prev => ({ ...prev, rampAngle: currentAngle }));
       stopAngleMeasurement();
-      Alert.alert('Saved!', `Ramp angle: ${currentAngle}°`);
+      void pickImage();
     }
   };
 
@@ -167,6 +166,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
       setMeasurePoints([]);
       setPixelsPerInch(null);
       setMeasurementMode('card');
+      setMode('photo');
     }
   };
 
@@ -191,7 +191,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
           const pixelDistance = Math.sqrt(dx * dx + dy * dy);
           const ppi = pixelDistance / CREDIT_CARD_WIDTH_INCHES;
           setPixelsPerInch(ppi);
-          setMeasurementMode(null);
+          setMeasurementMode('gap');
         }
       }
     } else if (measurementMode === 'rampHeight' || measurementMode === 'gap' || measurementMode === 'landing') {
@@ -209,16 +209,19 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
           
           const roundedFeet = Math.round(feet * 10) / 10;
           
-          if (measurementMode === 'rampHeight') {
-            setMeasurements(prev => ({ ...prev, rampHeight: roundedFeet }));
-          } else if (measurementMode === 'gap') {
-            setMeasurements(prev => ({ ...prev, gapDistance: roundedFeet }));
-          } else if (measurementMode === 'landing') {
-            setMeasurements(prev => ({ ...prev, landingHeight: roundedFeet }));
-          }
+          const updatedMeasurements = {
+            ...measurements,
+            ...(measurementMode === 'rampHeight' ? { rampHeight: roundedFeet } : {}),
+            ...(measurementMode === 'gap' ? { gapDistance: roundedFeet } : {}),
+            ...(measurementMode === 'landing' ? { landingHeight: roundedFeet } : {}),
+          };
+          setMeasurements(updatedMeasurements);
           
           setMeasurePoints([]);
           setMeasurementMode(null);
+          if (measurementMode === 'gap' && updatedMeasurements.rampAngle !== null) {
+            onCompleteMeasurements?.(updatedMeasurements);
+          }
         }
       }
     }
@@ -328,55 +331,16 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerIcon}>
-            <Ionicons name="construct" size={26} color="#A6D608" />
-          </View>
-          <View style={styles.headerText}>
-            <Text style={styles.title}>Measure</Text>
-            <Text style={styles.subtitle}>Get ramp dimensions for your jump setup</Text>
-          </View>
-        </View>
-
-        {/* Mode Selector */}
-        <View style={styles.modeSelector}>
+        {mode === 'photo' && (
           <TouchableOpacity
-            accessibilityRole="tab"
-            accessibilityState={{
-              selected: mode === 'sensor',
-              disabled: Platform.OS === 'web',
-            }}
-            style={[styles.modeTab, mode === 'sensor' && styles.modeTabActive]}
-            disabled={Platform.OS === 'web'}
+            accessibilityRole="button"
+            accessibilityLabel="Back to angle finder"
+            style={styles.iconBackButton}
             onPress={() => setMode('sensor')}
           >
-            <Ionicons name="phone-portrait" size={18} color={mode === 'sensor' ? '#000000' : '#C2D0CE'} />
-            <View>
-              <Text style={[styles.modeTabText, mode === 'sensor' && styles.modeTabTextActive]}>Angle</Text>
-              <Text style={[styles.modeTabHint, mode === 'sensor' && styles.modeTabHintActive]}>
-                {Platform.OS === 'web' ? 'Mobile app only' : 'Phone sensor'}
-              </Text>
-            </View>
+            <Ionicons name="arrow-back" size={24} color="#D4F66E" />
           </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="tab"
-            accessibilityState={{ selected: mode === 'photo' }}
-            style={[styles.modeTab, mode === 'photo' && styles.modeTabActive]}
-            onPress={() => {
-              if (isCalibrating) {
-                stopAngleMeasurement();
-              }
-              setMode('photo');
-            }}
-          >
-            <Ionicons name="camera" size={18} color={mode === 'photo' ? '#000000' : '#C2D0CE'} />
-            <View>
-              <Text style={[styles.modeTabText, mode === 'photo' && styles.modeTabTextActive]}>Distance</Text>
-              <Text style={[styles.modeTabHint, mode === 'photo' && styles.modeTabHintActive]}>Photo scale</Text>
-            </View>
-          </TouchableOpacity>
-        </View>
+        )}
 
         {/* Sensor Mode - Angle Measurement */}
         {mode === 'sensor' && (
@@ -411,7 +375,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
                   accessibilityLabel="Save measured ramp angle"
                 >
                   <Ionicons name="checkmark" size={20} color="#F5FAF8" />
-                  <Text style={styles.angleButtonText}>Save</Text>
+                  <Text style={styles.angleButtonText}>Confirm & Take Photo</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.angleButton, styles.cancelButton]}
@@ -427,10 +391,14 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
             <TouchableOpacity
               style={styles.startButton}
               onPress={startAngleMeasurement}
+              disabled={Platform.OS === 'web'}
               accessibilityRole="button"
+              accessibilityState={{ disabled: Platform.OS === 'web' }}
             >
               <Ionicons name="phone-portrait" size={24} color="#000000" />
-              <Text style={styles.startButtonText}>Measure Angle</Text>
+              <Text style={styles.startButtonText}>
+                {Platform.OS === 'web' ? 'Mobile app only' : 'Measure Angle'}
+              </Text>
             </TouchableOpacity>
           )}
 
@@ -440,6 +408,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
               <Text style={styles.savedText}>Saved: {measurements.rampAngle}°</Text>
             </View>
           )}
+
         </View>
         )}
 
@@ -602,11 +571,12 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
               </TouchableOpacity>
             </View>
           )}
+
         </View>
         )}
 
         {/* Summary Section */}
-        {(measurements.rampAngle !== null || measurements.rampHeight !== null || 
+        {mode === 'photo' && (measurements.rampAngle !== null || measurements.rampHeight !== null ||
           measurements.gapDistance !== null || measurements.landingHeight !== null) && (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
@@ -659,15 +629,17 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
         )}
 
         {/* Tips */}
-        <View style={styles.tipsContainer}>
-          <Text style={styles.tipsTitle}>
-            <Ionicons name="bulb" size={16} color="#E8B86D" /> Tips for Accurate Measurements
-          </Text>
-          <Text style={styles.tipItem}>• Place credit card flat on the ground parallel to camera</Text>
-          <Text style={styles.tipItem}>• Keep camera level when taking photo</Text>
-          <Text style={styles.tipItem}>• For angle: place phone directly on ramp surface</Text>
-          <Text style={styles.tipItem}>• Measure at the same distance from camera as the credit card</Text>
-        </View>
+        {mode === 'photo' && (
+          <View style={styles.tipsContainer}>
+            <Text style={styles.tipsTitle}>
+              <Ionicons name="bulb" size={16} color="#E8B86D" /> Tips for Accurate Measurements
+            </Text>
+            <Text style={styles.tipItem}>• Place credit card flat on the ground parallel to camera</Text>
+            <Text style={styles.tipItem}>• Keep camera level when taking photo</Text>
+            <Text style={styles.tipItem}>• For angle: place phone directly on ramp surface</Text>
+            <Text style={styles.tipItem}>• Measure at the same distance from camera as the credit card</Text>
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -678,84 +650,22 @@ export default MeasureScreen;
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#081116',
+    backgroundColor: 'transparent',
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
+    flexGrow: 1,
     padding: 20,
     paddingBottom: 40,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginBottom: 22,
-  },
-  headerIcon: {
-    width: 54,
-    height: 54,
-    alignItems: 'center',
+  iconBackButton: {
+    width: 48,
+    height: 44,
+    alignItems: 'flex-start',
     justifyContent: 'center',
-    borderRadius: 16,
-    backgroundColor: '#1B3038',
-    borderWidth: 1,
-    borderColor: '#405C65',
-  },
-  headerText: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 25,
-    fontWeight: '800',
-    color: '#F5FAF8',
-  },
-  subtitle: {
-    fontSize: 13,
-    color: '#C2D0CE',
-    marginTop: 4,
-    lineHeight: 19,
-  },
-  modeSelector: {
-    flexDirection: 'row',
-    backgroundColor: '#14262D',
-    borderColor: '#35515A',
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 5,
-    marginBottom: 18,
-    gap: 6,
-  },
-  modeTab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 62,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 12,
-    gap: 10,
-  },
-  modeTabActive: {
-    backgroundColor: '#A6D608',
-  },
-  modeTabText: {
-    color: '#F5FAF8',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  modeTabTextActive: {
-    color: '#000000',
-  },
-  modeTabHint: {
-    marginTop: 2,
-    color: '#C2D0CE',
-    fontSize: 11,
-  },
-  modeTabHintActive: {
-    color: '#000000',
+    marginBottom: 4,
   },
   section: {
     backgroundColor: '#1B3038',

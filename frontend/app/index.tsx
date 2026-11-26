@@ -1,20 +1,17 @@
 import React from 'react';
-import { ImageBackground, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ImageBackground, Pressable, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 
 export default function StartupScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
 
   return (
     <View style={styles.screen}>
       <ImageBackground
-        source={require('../assets/images/wreckless-start-screen.jpeg')}
+        source={require('../assets/images/wreckless-splash-screen.png')}
         style={StyleSheet.absoluteFill}
-        resizeMode="stretch"
+        resizeMode="cover"
         accessible={false}
         imageStyle={styles.backgroundImage}
       />
@@ -30,19 +27,30 @@ export default function StartupScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open saved jumps"
-            onPress={() => router.push('/(tabs)/saved')}
+            onPress={() => router.replace('/(tabs)/saved')}
             style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
           />
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Let's ride, open the app"
+          accessibilityLabel="Jump, open the jump calculator"
           onPress={() => router.replace('/(tabs)')}
           style={({ pressed }) => [
-            styles.rideButton,
-            { bottom: Math.max(insets.bottom, height * 0.055) },
+            styles.jumpButton,
             pressed && styles.pressed,
           ]}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Learn, open skills and safety"
+          onPress={() => router.replace('/(tabs)/ride-better')}
+          style={({ pressed }) => [styles.learnButton, pressed && styles.pressed]}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Explore, open explore tab"
+          onPress={() => router.replace('/(tabs)/map')}
+          style={({ pressed }) => [styles.exploreButton, pressed && styles.pressed]}
         />
       </View>
     </View>
@@ -68,18 +76,32 @@ const styles = StyleSheet.create({
     right: 0,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    zIndex: 2,
   },
   iconButton: {
-    width: '20%',
-    height: 88,
+    width: '18%',
+    height: 76,
   },
-  rideButton: {
+  jumpButton: {
     position: 'absolute',
-    left: '16%',
-    width: '68%',
-    height: '8%',
-    minHeight: 68,
-    maxHeight: 104,
+    left: '56%',
+    top: '49%',
+    width: '40%',
+    height: '7.5%',
+  },
+  learnButton: {
+    position: 'absolute',
+    left: '56%',
+    top: '57.5%',
+    width: '40%',
+    height: '7.5%',
+  },
+  exploreButton: {
+    position: 'absolute',
+    left: '56%',
+    top: '66%',
+    width: '40%',
+    height: '7.5%',
   },
   pressed: {
     opacity: 0.7,
