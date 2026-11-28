@@ -4,6 +4,7 @@ import {
   View,
   StyleSheet,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -88,7 +89,10 @@ export default function PaymentSuccessScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
-      <View style={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         {status === 'loading' && (
           <>
             <ActivityIndicator size="large" color="#A6D608" />
@@ -122,7 +126,7 @@ export default function PaymentSuccessScreen() {
             </Text>
           </>
         )}
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -133,7 +137,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#081116',
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,

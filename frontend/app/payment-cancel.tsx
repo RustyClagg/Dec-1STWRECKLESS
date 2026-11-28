@@ -4,6 +4,7 @@ import {
   View,
   StyleSheet,
   TouchableOpacity,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -14,7 +15,10 @@ export default function PaymentCancelScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
-      <View style={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.iconContainer}>
           <Ionicons name="close-circle" size={80} color="#E8B86D" />
         </View>
@@ -30,7 +34,7 @@ export default function PaymentCancelScreen() {
           <Ionicons name="arrow-back" size={20} color="#000000" />
           <Text style={styles.retryButtonText}>Back to Subscribe</Text>
         </TouchableOpacity>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -41,7 +45,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#081116',
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,

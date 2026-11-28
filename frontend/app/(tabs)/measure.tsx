@@ -1,14 +1,21 @@
-import React, { forwardRef, useCallback, useImperativeHandle, useState, useEffect, useRef } from 'react';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import {
-  Text,
-  View,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  Dimensions,
   Alert,
   Image,
   Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -17,11 +24,8 @@ import { Accelerometer } from 'expo-sensors';
 import * as ImagePicker from 'expo-image-picker';
 import Svg, { Circle, Line } from 'react-native-svg';
 
-const { width } = Dimensions.get('window');
-const PHOTO_CONTENT_WIDTH = width - 76;
+const CREDIT_CARD_WIDTH_INCHES = 3.37;
 
-// Credit card standard dimensions in inches
-const CREDIT_CARD_WIDTH_INCHES = 3.370;
 interface MeasurementPoint {
   x: number;
   y: number;
@@ -34,7 +38,7 @@ export interface Measurements {
   landingHeight: number | null;
 }
 
-type MeasureMode = 'sensor' | 'photo';
+type MeasurementMode = 'card' | 'rampHeight' | 'gap' | 'landing' | null;
 
 export interface MeasureScreenHandle {
   stopAngleMeasurement: () => void;
@@ -47,968 +51,776 @@ interface MeasureScreenProps {
 
 const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
   function MeasureScreen({ onUseMeasurements, onCompleteMeasurements }, ref) {
-  const [mode, setMode] = useState<MeasureMode>('sensor');
+    const { width } = useWindowDimensions();
+    const isCompactPhone = width < 430;
+    const photoContentWidth = Math.max(0, width - (isCompactPhone ? 36 : 64));
 
-  // Angle measurement states
-  const [isCalibrating, setIsCalibrating] = useState(false);
-  const [currentAngle, setCurrentAngle] = useState<number | null>(null);
-  const [subscription, setSubscription] = useState<any>(null);
-  const [angleStable, setAngleStable] = useState(false);
-  const angleHistory = useRef<number[]>([]);
+    const [step, setStep] = useState(0);
+    const [isCalibrating, setIsCalibrating] = useState(false);
+    const [currentAngle, setCurrentAngle] = useState<number | null>(null);
+    const [subscription, setSubscription] = useState<any>(null);
+    const [angleStable, setAngleStable] = useState(false);
+    const angleHistory = useRef<number[]>([]);
 
-  // Photo measurement states
-  const [image, setImage] = useState<string | null>(null);
-  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
-  const [measurementMode, setMeasurementMode] = useState<'card' | 'rampHeight' | 'gap' | 'landing' | null>(null);
-  const [cardPoints, setCardPoints] = useState<MeasurementPoint[]>([]);
-  const [measurePoints, setMeasurePoints] = useState<MeasurementPoint[]>([]);
-  const [pixelsPerInch, setPixelsPerInch] = useState<number | null>(null);
+    const [image, setImage] = useState<string | null>(null);
+    const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
+    const [measurementMode, setMeasurementMode] = useState<MeasurementMode>(null);
+    const [cardPoints, setCardPoints] = useState<MeasurementPoint[]>([]);
+    const [measurePoints, setMeasurePoints] = useState<MeasurementPoint[]>([]);
+    const [pixelsPerInch, setPixelsPerInch] = useState<number | null>(null);
 
-  // Final measurements
-  const [measurements, setMeasurements] = useState<Measurements>({
-    rampAngle: null,
-    rampHeight: null,
-    gapDistance: null,
-    landingHeight: null,
-  });
-
-  // Accelerometer for angle measurement
-  const startAngleMeasurement = () => {
-    setIsCalibrating(true);
-    setAngleStable(false);
-    angleHistory.current = [];
-
-    Accelerometer.setUpdateInterval(100);
-    const sub = Accelerometer.addListener((data) => {
-      // Calculate angle from accelerometer data
-      // When phone is flat: z ≈ 1, x ≈ 0, y ≈ 0
-      // When phone is tilted: angle = atan2(y, z) for pitch
-      const { x, y, z } = data;
-      
-      // Calculate pitch angle (rotation around x-axis)
-      const pitch = Math.atan2(y, Math.sqrt(x * x + z * z)) * (180 / Math.PI);
-      
-      // We want the angle of the surface the phone is resting on
-      // If phone screen is facing up on a ramp, the angle is the pitch
-      const angle = Math.abs(pitch);
-      
-      angleHistory.current.push(angle);
-      
-      // Keep last 20 readings
-      if (angleHistory.current.length > 20) {
-        angleHistory.current.shift();
-      }
-      
-      // Calculate average and check stability
-      if (angleHistory.current.length >= 10) {
-        const avg = angleHistory.current.reduce((a, b) => a + b, 0) / angleHistory.current.length;
-        const variance = angleHistory.current.reduce((acc, val) => acc + Math.pow(val - avg, 2), 0) / angleHistory.current.length;
-        
-        setCurrentAngle(Math.round(avg * 10) / 10);
-        
-        // If variance is low, readings are stable
-        if (variance < 1) {
-          setAngleStable(true);
-        } else {
-          setAngleStable(false);
-        }
-      }
+    const [measurements, setMeasurements] = useState<Measurements>({
+      rampAngle: null,
+      rampHeight: null,
+      gapDistance: null,
+      landingHeight: null,
     });
 
-    setSubscription(sub);
-  };
+    const stepDetails = [
+      {
+        title: 'Ramp Angle',
+        shortTitle: 'Angle',
+        icon: 'analytics' as const,
+        instruction: 'Place your phone flat on the ramp surface.',
+      },
+      {
+        title: 'Ramp Height',
+        shortTitle: 'Height',
+        icon: 'arrow-up' as const,
+        instruction: 'Tap the bottom, then the top of the ramp.',
+      },
+      {
+        title: 'Gap Distance',
+        shortTitle: 'Gap',
+        icon: 'resize' as const,
+        instruction: 'Tap the takeoff edge, then the landing edge.',
+      },
+      {
+        title: 'Landing Height',
+        shortTitle: 'Landing',
+        icon: 'arrow-down' as const,
+        instruction: 'Tap the landing top and bottom reference points.',
+      },
+    ];
 
-  const stopAngleMeasurement = useCallback(() => {
-    if (subscription) {
-      subscription.remove();
-      setSubscription(null);
-    }
-    setIsCalibrating(false);
-  }, [subscription]);
+    const startAngleMeasurement = () => {
+      setIsCalibrating(true);
+      setAngleStable(false);
+      angleHistory.current = [];
+      Accelerometer.setUpdateInterval(100);
 
-  useImperativeHandle(ref, () => ({ stopAngleMeasurement }), [stopAngleMeasurement]);
+      const sub = Accelerometer.addListener((data) => {
+        const pitch = Math.atan2(data.y, Math.sqrt(data.x * data.x + data.z * data.z)) * (180 / Math.PI);
+        const angle = Math.abs(pitch);
+        angleHistory.current.push(angle);
+        if (angleHistory.current.length > 20) angleHistory.current.shift();
 
-  const saveAngle = () => {
-    if (currentAngle !== null) {
-      setMeasurements(prev => ({ ...prev, rampAngle: currentAngle }));
-      stopAngleMeasurement();
-      void pickImage();
-    }
-  };
+        if (angleHistory.current.length >= 10) {
+          const avg = angleHistory.current.reduce((sum, value) => sum + value, 0) / angleHistory.current.length;
+          const variance =
+            angleHistory.current.reduce((sum, value) => sum + Math.pow(value - avg, 2), 0) /
+            angleHistory.current.length;
+          setCurrentAngle(Math.round(avg * 10) / 10);
+          setAngleStable(variance < 1);
+        }
+      });
+      setSubscription(sub);
+    };
 
-  useEffect(() => {
-    return () => {
+    const stopAngleMeasurement = useCallback(() => {
       if (subscription) {
         subscription.remove();
+        setSubscription(null);
+      }
+      setIsCalibrating(false);
+    }, [subscription]);
+
+    useImperativeHandle(ref, () => ({ stopAngleMeasurement }), [stopAngleMeasurement]);
+
+    useEffect(() => {
+      return () => {
+        if (subscription) subscription.remove();
+      };
+    }, [subscription]);
+
+    const pickImage = async () => {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission required', 'Camera access is needed to measure the jump.');
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.8,
+        allowsEditing: false,
+      });
+
+      if (!result.canceled && result.assets[0]) {
+        const asset = result.assets[0];
+        setImage(asset.uri);
+        setImageSize({ width: asset.width, height: asset.height });
+        setCardPoints([]);
+        setMeasurePoints([]);
+        setPixelsPerInch(null);
+        setMeasurementMode('card');
       }
     };
-  }, [subscription]);
 
-  // Photo measurement functions
-  const pickImage = async () => {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission Required', 'Camera permission is needed to take measurements.');
-      return;
-    }
+    const distanceModeForStep = (): Exclude<MeasurementMode, 'card' | null> => {
+      if (step === 1) return 'rampHeight';
+      if (step === 2) return 'gap';
+      return 'landing';
+    };
 
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
-      allowsEditing: false,
-    });
+    const handleImagePress = (event: any) => {
+      if (!measurementMode || !imageSize) return;
+      const point = { x: event.nativeEvent.locationX, y: event.nativeEvent.locationY };
 
-    if (!result.canceled && result.assets[0]) {
-      const asset = result.assets[0];
-      setImage(asset.uri);
-      setImageSize({ width: asset.width, height: asset.height });
+      if (measurementMode === 'card') {
+        if (cardPoints.length >= 2) return;
+        const nextCardPoints = [...cardPoints, point];
+        setCardPoints(nextCardPoints);
+
+        if (nextCardPoints.length === 2) {
+          const dx = nextCardPoints[1].x - nextCardPoints[0].x;
+          const dy = nextCardPoints[1].y - nextCardPoints[0].y;
+          const pixelDistance = Math.sqrt(dx * dx + dy * dy);
+          setPixelsPerInch(pixelDistance / CREDIT_CARD_WIDTH_INCHES);
+          setMeasurementMode(distanceModeForStep());
+        }
+        return;
+      }
+
+      if (measurePoints.length >= 2 || !pixelsPerInch) return;
+      const nextMeasurePoints = [...measurePoints, point];
+      setMeasurePoints(nextMeasurePoints);
+
+      if (nextMeasurePoints.length === 2) {
+        const dx = nextMeasurePoints[1].x - nextMeasurePoints[0].x;
+        const dy = nextMeasurePoints[1].y - nextMeasurePoints[0].y;
+        const feet = (Math.sqrt(dx * dx + dy * dy) / pixelsPerInch) / 12;
+        const roundedFeet = Math.round(feet * 10) / 10;
+
+        setMeasurements((previous) => {
+          if (measurementMode === 'rampHeight') return { ...previous, rampHeight: roundedFeet };
+          if (measurementMode === 'gap') return { ...previous, gapDistance: roundedFeet };
+          return { ...previous, landingHeight: roundedFeet };
+        });
+        setMeasurePoints([]);
+      }
+    };
+
+    const confirmAngle = () => {
+      if (currentAngle === null) return;
+      setMeasurements((previous) => ({ ...previous, rampAngle: currentAngle }));
+      stopAngleMeasurement();
+      setStep(1);
+    };
+
+    const resetPhoto = () => {
+      setImage(null);
+      setImageSize(null);
       setCardPoints([]);
       setMeasurePoints([]);
       setPixelsPerInch(null);
-      setMeasurementMode('card');
-      setMode('photo');
-    }
-  };
-
-  const handleImagePress = (event: any) => {
-    if (!measurementMode || !imageSize) return;
-
-    const { locationX, locationY } = event.nativeEvent;
-    const point: MeasurementPoint = {
-      x: locationX,
-      y: locationY,
+      setMeasurementMode(null);
     };
 
-    if (measurementMode === 'card') {
-      if (cardPoints.length < 2) {
-        const newPoints = [...cardPoints, point];
-        setCardPoints(newPoints);
-        
-        if (newPoints.length === 2) {
-          // Calculate pixels per inch from credit card width
-          const dx = newPoints[1].x - newPoints[0].x;
-          const dy = newPoints[1].y - newPoints[0].y;
-          const pixelDistance = Math.sqrt(dx * dx + dy * dy);
-          const ppi = pixelDistance / CREDIT_CARD_WIDTH_INCHES;
-          setPixelsPerInch(ppi);
-          setMeasurementMode('gap');
-        }
+    const hasCurrentValue = () => {
+      if (step === 0) return measurements.rampAngle !== null;
+      if (step === 1) return measurements.rampHeight !== null;
+      if (step === 2) return measurements.gapDistance !== null;
+      return measurements.landingHeight !== null;
+    };
+
+    const nextStep = () => {
+      if (!hasCurrentValue()) return;
+      if (step < 3) {
+        setMeasurePoints([]);
+        setStep(step + 1);
+        setMeasurementMode(pixelsPerInch ? (step === 1 ? 'gap' : 'landing') : null);
+        return;
       }
-    } else if (measurementMode === 'rampHeight' || measurementMode === 'gap' || measurementMode === 'landing') {
-      if (measurePoints.length < 2) {
-        const newPoints = [...measurePoints, point];
-        setMeasurePoints(newPoints);
-        
-        if (newPoints.length === 2 && pixelsPerInch) {
-          // Calculate distance
-          const dx = newPoints[1].x - newPoints[0].x;
-          const dy = newPoints[1].y - newPoints[0].y;
-          const pixelDistance = Math.sqrt(dx * dx + dy * dy);
-          const inches = pixelDistance / pixelsPerInch;
-          const feet = inches / 12;
-          
-          const roundedFeet = Math.round(feet * 10) / 10;
-          
-          const updatedMeasurements = {
-            ...measurements,
-            ...(measurementMode === 'rampHeight' ? { rampHeight: roundedFeet } : {}),
-            ...(measurementMode === 'gap' ? { gapDistance: roundedFeet } : {}),
-            ...(measurementMode === 'landing' ? { landingHeight: roundedFeet } : {}),
-          };
-          setMeasurements(updatedMeasurements);
-          
-          setMeasurePoints([]);
-          setMeasurementMode(null);
-          if (measurementMode === 'gap' && updatedMeasurements.rampAngle !== null) {
-            onCompleteMeasurements?.(updatedMeasurements);
-          }
-        }
+      if (onCompleteMeasurements) {
+        onCompleteMeasurements(measurements);
+      } else {
+        onUseMeasurements?.(measurements);
       }
-    }
-  };
+    };
 
-  const startMeasurement = (type: 'rampHeight' | 'gap' | 'landing') => {
-    if (!pixelsPerInch) {
-      Alert.alert('Mark Credit Card First', 'Please mark the credit card width first by tapping its left and right edges.');
-      return;
-    }
-    setMeasurePoints([]);
-    setMeasurementMode(type);
-  };
+    const backStep = () => {
+      setMeasurePoints([]);
+      setStep((previous) => Math.max(0, previous - 1));
+    };
 
-  const resetPhoto = () => {
-    setImage(null);
-    setImageSize(null);
-    setCardPoints([]);
-    setMeasurePoints([]);
-    setPixelsPerInch(null);
-    setMeasurementMode(null);
-  };
+    const renderOverlay = () => {
+      if (!imageSize) return null;
+      const displayHeight = (photoContentWidth / imageSize.width) * imageSize.height;
 
-  const getModeInstructions = () => {
-    switch (measurementMode) {
-      case 'card':
-        return cardPoints.length === 0
-          ? 'Step 1 of 2: tap the left edge of the card'
-          : 'Step 2 of 2: tap the right edge of the card';
-      case 'rampHeight':
-        return measurePoints.length === 0
-          ? 'Step 1 of 2: tap the bottom of the ramp'
-          : 'Step 2 of 2: tap the top of the ramp';
-      case 'gap':
-        return measurePoints.length === 0
-          ? 'Step 1 of 2: tap the start of the gap'
-          : 'Step 2 of 2: tap the end of the gap';
-      case 'landing':
-        return measurePoints.length === 0
-          ? 'Step 1 of 2: tap the bottom of the landing'
-          : 'Step 2 of 2: tap the top of the landing';
-      default:
-        return pixelsPerInch
-          ? 'Card calibrated. Choose a measurement below, then tap two points on the photo.'
-          : 'Take a photo with a standard card visible to set the scale.';
-    }
-  };
+      return (
+        <Svg width={photoContentWidth} height={displayHeight} style={styles.svgOverlay}>
+          {cardPoints.map((point, index) => (
+            <Circle key={`card-${index}`} cx={point.x} cy={point.y} r={8} fill="#F04452" stroke="#FFFFFF" strokeWidth={2} />
+          ))}
+          {cardPoints.length === 2 && (
+            <Line x1={cardPoints[0].x} y1={cardPoints[0].y} x2={cardPoints[1].x} y2={cardPoints[1].y} stroke="#F04452" strokeWidth={3} />
+          )}
+          {measurePoints.map((point, index) => (
+            <Circle key={`point-${index}`} cx={point.x} cy={point.y} r={8} fill="#D7192D" stroke="#FFFFFF" strokeWidth={2} />
+          ))}
+          {measurePoints.length === 2 && (
+            <Line x1={measurePoints[0].x} y1={measurePoints[0].y} x2={measurePoints[1].x} y2={measurePoints[1].y} stroke="#D7192D" strokeWidth={3} strokeDasharray="7,5" />
+          )}
+        </Svg>
+      );
+    };
 
-  const renderImageOverlay = () => {
-    if (!imageSize) return null;
-    const displayWidth = PHOTO_CONTENT_WIDTH;
-    const displayHeight = (displayWidth / imageSize.width) * imageSize.height;
+    const currentValue =
+      step === 0 ? measurements.rampAngle :
+      step === 1 ? measurements.rampHeight :
+      step === 2 ? measurements.gapDistance :
+      measurements.landingHeight;
 
     return (
-      <Svg width={displayWidth} height={displayHeight} style={styles.svgOverlay}>
-        {/* Credit card points and line */}
-        {cardPoints.map((point, index) => (
-          <Circle
-            key={`card-${index}`}
-            cx={point.x}
-            cy={point.y}
-            r={8}
-            fill="#8BD6A7"
-            stroke="#F5FAF8"
-            strokeWidth={2}
-          />
-        ))}
-        {cardPoints.length === 2 && (
-          <Line
-            x1={cardPoints[0].x}
-            y1={cardPoints[0].y}
-            x2={cardPoints[1].x}
-            y2={cardPoints[1].y}
-            stroke="#8BD6A7"
-            strokeWidth={3}
-          />
-        )}
-        
-        {/* Measurement points and line */}
-        {measurePoints.map((point, index) => (
-          <Circle
-            key={`measure-${index}`}
-            cx={point.x}
-            cy={point.y}
-            r={8}
-            fill="#A6D608"
-            stroke="#F5FAF8"
-            strokeWidth={2}
-          />
-        ))}
-        {measurePoints.length === 2 && (
-          <Line
-            x1={measurePoints[0].x}
-            y1={measurePoints[0].y}
-            x2={measurePoints[1].x}
-            y2={measurePoints[1].y}
-            stroke="#A6D608"
-            strokeWidth={3}
-            strokeDasharray="5,5"
-          />
-        )}
-      </Svg>
-    );
-  };
-
-  return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar style="light" />
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
-        {mode === 'photo' && (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Back to angle finder"
-            style={styles.iconBackButton}
-            onPress={() => setMode('sensor')}
-          >
-            <Ionicons name="arrow-back" size={24} color="#D4F66E" />
-          </TouchableOpacity>
-        )}
-
-        {/* Sensor Mode - Angle Measurement */}
-        {mode === 'sensor' && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionIcon}>
-              <Ionicons name="analytics" size={20} color="#A6D608" />
+      <SafeAreaView style={styles.container}>
+        <StatusBar style="light" />
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={[styles.scrollContent, isCompactPhone && styles.compactScrollContent]}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.progressHeader}>
+            <View>
+              <Text style={styles.eyebrow}>MEASUREMENT SETUP</Text>
+              <Text style={styles.progressText}>{step + 1} of 4</Text>
             </View>
-            <Text style={styles.sectionTitle}>Ramp Angle</Text>
-            <View style={styles.stepBadge}><Text style={styles.stepBadgeText}>STEP 1</Text></View>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${((step + 1) / 4) * 100}%` }]} />
+            </View>
           </View>
-          
-          <Text style={styles.instructions}>
-            Place your phone flat on the ramp surface to measure the angle.
-          </Text>
 
-          {isCalibrating ? (
-            <View style={styles.angleDisplay}>
-              <View style={styles.angleCircle}>
-                <Text style={styles.angleValue}>{currentAngle ?? '--'}°</Text>
-                <Text style={styles.angleLabel}>
-                  {angleStable ? 'Stable' : 'Stabilizing...'}
-                </Text>
-              </View>
-              
-              <View style={styles.angleButtons}>
-                <TouchableOpacity
-                  style={[styles.angleButton, styles.saveButton]}
-                  onPress={saveAngle}
-                  disabled={!angleStable}
-                  accessibilityRole="button"
-                  accessibilityLabel="Save measured ramp angle"
-                >
-                  <Ionicons name="checkmark" size={20} color="#F5FAF8" />
-                  <Text style={styles.angleButtonText}>Confirm & Take Photo</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.angleButton, styles.cancelButton]}
-                  onPress={stopAngleMeasurement}
-                  accessibilityRole="button"
-                >
-                  <Ionicons name="close" size={20} color="#A6D608" />
-                  <Text style={[styles.angleButtonText, { color: '#A6D608' }]}>Cancel</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : (
-            <TouchableOpacity
-              style={styles.startButton}
-              onPress={startAngleMeasurement}
-              disabled={Platform.OS === 'web'}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: Platform.OS === 'web' }}
-            >
-              <Ionicons name="phone-portrait" size={24} color="#000000" />
-              <Text style={styles.startButtonText}>
-                {Platform.OS === 'web' ? 'Mobile app only' : 'Measure Angle'}
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          {measurements.rampAngle !== null && (
-            <View style={styles.savedMeasurement}>
-              <Ionicons name="checkmark-circle" size={16} color="#8BD6A7" />
-              <Text style={styles.savedText}>Saved: {measurements.rampAngle}°</Text>
-            </View>
-          )}
-
-        </View>
-        )}
-
-        {/* Photo Mode - Distance Measurement */}
-        {mode === 'photo' && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionIcon}>
-              <Ionicons name="image" size={20} color="#A6D608" />
-            </View>
-            <Text style={styles.sectionTitle}>Distance Measurement</Text>
-            <View style={styles.stepBadge}><Text style={styles.stepBadgeText}>STEP 2</Text></View>
+          <View style={styles.stepRail}>
+            {stepDetails.map((detail, index) => {
+              const complete = index === 0
+                ? measurements.rampAngle !== null
+                : index === 1
+                  ? measurements.rampHeight !== null
+                  : index === 2
+                    ? measurements.gapDistance !== null
+                    : measurements.landingHeight !== null;
+              return (
+                <View key={detail.title} style={[styles.stepItem, index === step && styles.stepItemActive]}>
+                  <View style={[styles.stepDot, complete && styles.stepDotComplete]}>
+                    {complete ? (
+                      <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.stepNumber}>{index + 1}</Text>
+                    )}
+                  </View>
+                  <Text numberOfLines={1} style={[styles.stepLabel, index === step && styles.stepLabelActive]}>
+                    {detail.shortTitle}
+                  </Text>
+                </View>
+              );
+            })}
           </View>
-          
-          <Text style={styles.instructions}>
-            Take a photo with a credit card in the frame as a reference. Then measure distances.
-          </Text>
 
-          {!image ? (
-            <TouchableOpacity
-              style={styles.startButton}
-              onPress={pickImage}
-              accessibilityRole="button"
-            >
-              <Ionicons name="camera" size={24} color="#000000" />
-              <Text style={styles.startButtonText}>Take Photo with Credit Card</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.photoContainer}>
-              {/* Instructions banner */}
-              <View style={[
-                styles.instructionBanner,
-                measurementMode ? styles.instructionBannerActive : null
-              ]}>
-                <Ionicons
-                  name={measurementMode ? 'hand-left' : pixelsPerInch ? 'checkmark-circle' : 'information-circle'}
-                  size={19}
-                  color={measurementMode ? '#000000' : pixelsPerInch ? '#8BD6A7' : '#E8B86D'}
-                />
-                <Text
-                  style={[
-                    styles.instructionText,
-                    measurementMode && styles.instructionTextActive,
-                  ]}
-                >
-                  {getModeInstructions()}
-                </Text>
+          <View style={styles.measurementCard}>
+            <View style={styles.cardHeading}>
+              <View style={styles.cardIcon}>
+                <Ionicons name={stepDetails[step].icon} size={24} color="#FFF8E8" />
               </View>
-
-              {/* Image with overlay */}
-              <TouchableOpacity 
-                activeOpacity={1} 
-                onPress={handleImagePress}
-                style={styles.imageWrapper}
-              >
-                <Image
-                  source={{ uri: image }}
-                  style={[
-                    styles.previewImage,
-                    imageSize && {
-                      height: (PHOTO_CONTENT_WIDTH / imageSize.width) * imageSize.height,
-                    },
-                  ]}
-                  resizeMode="contain"
-                />
-                {renderImageOverlay()}
-              </TouchableOpacity>
-
-              {/* Calibration status */}
-              <View style={styles.calibrationStatus}>
-                <Ionicons 
-                  name={pixelsPerInch ? "checkmark-circle" : "ellipse-outline"} 
-                  size={16} 
-                  color={pixelsPerInch ? "#8BD6A7" : "#C2D0CE"}
-                />
-                <Text style={[
-                  styles.calibrationText,
-                  pixelsPerInch ? styles.calibrationTextActive : null
-                ]}>
-                  {pixelsPerInch ? 'Scale set from standard card width' : 'First, mark both card edges on the photo'}
-                </Text>
+              <View style={styles.cardHeadingCopy}>
+                <Text style={styles.cardTitle}>{stepDetails[step].title}</Text>
+                <Text style={styles.cardInstruction}>{stepDetails[step].instruction}</Text>
               </View>
-
-              {/* Measurement buttons */}
-              <View style={styles.measureButtons}>
-                <TouchableOpacity
-                  style={[
-                    styles.measureButton,
-                    measurementMode === 'rampHeight' && styles.measureButtonActive,
-                    measurements.rampHeight !== null && styles.measureButtonDone,
-                    !pixelsPerInch && styles.measureButtonDisabled
-                  ]}
-                  onPress={() => startMeasurement('rampHeight')}
-                  disabled={!pixelsPerInch}
-                  accessibilityRole="button"
-                >
-                  <Ionicons
-                    name="arrow-up"
-                    size={20}
-                    color={measurements.rampHeight !== null ? '#F5FAF8' : measurementMode === 'rampHeight' ? '#000000' : '#A6D608'}
-                  />
-                  <Text style={[styles.measureButtonText, measurementMode === 'rampHeight' && styles.measureButtonTextActive]}>
-                    {measurements.rampHeight !== null ? `${measurements.rampHeight} ft` : 'Ramp Height'}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={18} color={measurements.rampHeight !== null ? '#F5FAF8' : measurementMode === 'rampHeight' ? '#000000' : '#C2D0CE'} />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.measureButton,
-                    measurementMode === 'gap' && styles.measureButtonActive,
-                    measurements.gapDistance !== null && styles.measureButtonDone,
-                    !pixelsPerInch && styles.measureButtonDisabled
-                  ]}
-                  onPress={() => startMeasurement('gap')}
-                  disabled={!pixelsPerInch}
-                  accessibilityRole="button"
-                >
-                  <Ionicons
-                    name="resize"
-                    size={20}
-                    color={measurements.gapDistance !== null ? '#F5FAF8' : measurementMode === 'gap' ? '#000000' : '#A6D608'}
-                  />
-                  <Text style={[styles.measureButtonText, measurementMode === 'gap' && styles.measureButtonTextActive]}>
-                    {measurements.gapDistance !== null ? `${measurements.gapDistance} ft` : 'Gap Distance'}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={18} color={measurements.gapDistance !== null ? '#F5FAF8' : measurementMode === 'gap' ? '#000000' : '#C2D0CE'} />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.measureButton,
-                    measurementMode === 'landing' && styles.measureButtonActive,
-                    measurements.landingHeight !== null && styles.measureButtonDone,
-                    !pixelsPerInch && styles.measureButtonDisabled
-                  ]}
-                  onPress={() => startMeasurement('landing')}
-                  disabled={!pixelsPerInch}
-                  accessibilityRole="button"
-                >
-                  <Ionicons
-                    name="arrow-down"
-                    size={20}
-                    color={measurements.landingHeight !== null ? '#F5FAF8' : measurementMode === 'landing' ? '#000000' : '#A6D608'}
-                  />
-                  <Text style={[styles.measureButtonText, measurementMode === 'landing' && styles.measureButtonTextActive]}>
-                    {measurements.landingHeight !== null ? `${measurements.landingHeight} ft` : 'Landing Height'}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={18} color={measurements.landingHeight !== null ? '#F5FAF8' : measurementMode === 'landing' ? '#000000' : '#C2D0CE'} />
-                </TouchableOpacity>
-              </View>
-
-              <TouchableOpacity
-                style={styles.resetButton}
-                onPress={resetPhoto}
-                accessibilityRole="button"
-              >
-                <Ionicons name="refresh" size={18} color="#C2D0CE" />
-                <Text style={styles.resetButtonText}>Take New Photo</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-        </View>
-        )}
-
-        {/* Summary Section */}
-        {mode === 'photo' && (measurements.rampAngle !== null || measurements.rampHeight !== null ||
-          measurements.gapDistance !== null || measurements.landingHeight !== null) && (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Ionicons name="list" size={20} color="#A6D608" />
-              <Text style={styles.sectionTitle}>Measurements Summary</Text>
-            </View>
-            
-            <View style={styles.summaryGrid}>
-              {measurements.rampAngle !== null && (
-                <View style={styles.summaryItem}>
-                  <Text style={styles.summaryLabel}>Ramp Angle</Text>
-                  <Text style={styles.summaryValue}>{measurements.rampAngle}°</Text>
-                </View>
-              )}
-              {measurements.rampHeight !== null && (
-                <View style={styles.summaryItem}>
-                  <Text style={styles.summaryLabel}>Ramp Height</Text>
-                  <Text style={styles.summaryValue}>{measurements.rampHeight} ft</Text>
-                </View>
-              )}
-              {measurements.gapDistance !== null && (
-                <View style={styles.summaryItem}>
-                  <Text style={styles.summaryLabel}>Gap Distance</Text>
-                  <Text style={styles.summaryValue}>{measurements.gapDistance} ft</Text>
-                </View>
-              )}
-              {measurements.landingHeight !== null && (
-                <View style={styles.summaryItem}>
-                  <Text style={styles.summaryLabel}>Landing Height</Text>
-                  <Text style={styles.summaryValue}>{measurements.landingHeight} ft</Text>
-                </View>
-              )}
             </View>
 
-            {onUseMeasurements ? (
-              <TouchableOpacity
-                style={styles.useMeasurementsButton}
-                onPress={() => onUseMeasurements(measurements)}
-                accessibilityRole="button"
-              >
-                <Ionicons name="calculator" size={19} color="#000000" />
-                <Text style={styles.useMeasurementsButtonText}>Use Measurements in How Fast</Text>
-              </TouchableOpacity>
+            {step === 0 ? (
+              <View style={styles.anglePage}>
+                {isCalibrating ? (
+                  <>
+                    <View style={styles.angleGauge}>
+                      <Text style={styles.angleValue}>{currentAngle ?? '--'}°</Text>
+                      <Text style={[styles.angleStatus, angleStable && styles.angleStatusStable]}>
+                        {angleStable ? 'Reading is stable' : 'Hold the phone still'}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.primaryButton, !angleStable && styles.disabledButton]}
+                      onPress={confirmAngle}
+                      disabled={!angleStable}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="checkmark-circle" size={22} color="#FFFFFF" />
+                      <Text style={styles.primaryButtonText}>Confirm Angle</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.secondaryButton} onPress={stopAngleMeasurement} accessibilityRole="button">
+                      <Text style={styles.secondaryButtonText}>Cancel</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.angleGauge}>
+                      <Ionicons name="phone-portrait-outline" size={58} color="#F04452" />
+                      <Text style={styles.angleHint}>{measurements.rampAngle !== null ? `${measurements.rampAngle}° saved` : 'Ready to measure'}</Text>
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.primaryButton, Platform.OS === 'web' && styles.disabledButton]}
+                      onPress={startAngleMeasurement}
+                      disabled={Platform.OS === 'web'}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="compass" size={22} color="#FFFFFF" />
+                      <Text style={styles.primaryButtonText}>
+                        {Platform.OS === 'web' ? 'Mobile app only' : 'Measure Angle'}
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </View>
             ) : (
-              <Text style={styles.tipText}>
-                Use these measurements in How Fast to get your required speed!
-              </Text>
+              <View style={styles.photoPage}>
+                {!image ? (
+                  <View style={styles.emptyPhoto}>
+                    <View style={styles.cameraIcon}>
+                      <Ionicons name="camera" size={34} color="#F04452" />
+                    </View>
+                    <Text style={styles.emptyPhotoTitle}>Add a jump photo</Text>
+                    <Text style={styles.emptyPhotoText}>Keep a standard credit card in the frame for scale.</Text>
+                    <TouchableOpacity style={styles.primaryButton} onPress={pickImage} accessibilityRole="button">
+                      <Ionicons name="camera" size={22} color="#FFFFFF" />
+                      <Text style={styles.primaryButtonText}>Take Photo</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <>
+                    <TouchableOpacity activeOpacity={1} onPress={handleImagePress} style={styles.imageWrapper}>
+                      <Image
+                        source={{ uri: image }}
+                        style={[
+                          styles.previewImage,
+                          imageSize && {
+                            height: (photoContentWidth / imageSize.width) * imageSize.height,
+                            width: photoContentWidth,
+                          },
+                        ]}
+                        resizeMode="contain"
+                      />
+                      {renderOverlay()}
+                    </TouchableOpacity>
+
+                    <View style={styles.photoStatus}>
+                      <View style={[styles.statusDot, pixelsPerInch !== null && styles.statusDotComplete]} />
+                      <Text style={styles.statusText}>
+                        {pixelsPerInch
+                          ? measurementMode === 'rampHeight'
+                            ? 'Scale ready — mark the ramp height'
+                            : measurementMode === 'gap'
+                              ? 'Scale ready — mark the gap'
+                              : 'Scale ready — mark the landing height'
+                          : 'Tap the left, then right edge of the credit card'}
+                      </Text>
+                    </View>
+
+                    {currentValue !== null && (
+                      <View style={styles.resultChip}>
+                        <Text style={styles.resultChipLabel}>Measured</Text>
+                        <Text style={styles.resultChipValue}>{currentValue} ft</Text>
+                      </View>
+                    )}
+
+                    <TouchableOpacity style={styles.retakeButton} onPress={resetPhoto} accessibilityRole="button">
+                      <Ionicons name="refresh" size={18} color="#F04452" />
+                      <Text style={styles.retakeButtonText}>Retake Photo</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </View>
             )}
           </View>
-        )}
 
-        {/* Tips */}
-        {mode === 'photo' && (
-          <View style={styles.tipsContainer}>
-            <Text style={styles.tipsTitle}>
-              <Ionicons name="bulb" size={16} color="#E8B86D" /> Tips for Accurate Measurements
-            </Text>
-            <Text style={styles.tipItem}>• Place credit card flat on the ground parallel to camera</Text>
-            <Text style={styles.tipItem}>• Keep camera level when taking photo</Text>
-            <Text style={styles.tipItem}>• For angle: place phone directly on ramp surface</Text>
-            <Text style={styles.tipItem}>• Measure at the same distance from camera as the credit card</Text>
+          <View style={styles.navigationRow}>
+            {step > 0 ? (
+              <TouchableOpacity style={styles.backButton} onPress={backStep} accessibilityRole="button">
+                <Ionicons name="arrow-back" size={20} color="#E5E5E5" />
+                <Text style={styles.backButtonText}>Back</Text>
+              </TouchableOpacity>
+            ) : (
+              <View />
+            )}
+            <TouchableOpacity
+              style={[styles.nextButton, !hasCurrentValue() && styles.nextButtonDisabled]}
+              onPress={nextStep}
+              disabled={!hasCurrentValue()}
+              accessibilityRole="button"
+            >
+              <Text style={styles.nextButtonText}>{step === 3 ? 'Use Measurements' : 'Next'}</Text>
+              <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+            </TouchableOpacity>
           </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
-  );
-});
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+);
 
 export default MeasureScreen;
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: 'transparent',
+    backgroundColor: '#0E1013',
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
-    padding: 20,
-    paddingBottom: 40,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 24,
   },
-  iconBackButton: {
-    width: 48,
-    height: 44,
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-    marginBottom: 4,
+  compactScrollContent: {
+    paddingHorizontal: 14,
   },
-  section: {
-    backgroundColor: '#1B3038',
-    borderColor: '#35515A',
-    borderWidth: 1,
-    borderRadius: 18,
-    padding: 18,
-    marginBottom: 18,
-  },
-  sectionHeader: {
+  progressHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 16,
     marginBottom: 14,
   },
-  sectionIcon: {
-    width: 38,
-    height: 38,
+  eyebrow: {
+    color: '#F04452',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 1.8,
+  },
+  progressText: {
+    color: '#FFF8E8',
+    fontSize: 20,
+    fontWeight: '800',
+    marginTop: 3,
+  },
+  progressTrack: {
+    width: 120,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#33363B',
+    overflow: 'hidden',
+    marginBottom: 5,
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 4,
+    backgroundColor: '#D7192D',
+  },
+  stepRail: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  stepItem: {
+    flex: 1,
+    alignItems: 'center',
+    opacity: 0.58,
+  },
+  stepItemActive: {
+    opacity: 1,
+  },
+  stepDot: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: '#667684',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: 'rgba(166, 214, 8, 0.14)',
   },
-  sectionTitle: {
-    flex: 1,
-    fontSize: 18,
+  stepDotComplete: {
+    backgroundColor: '#D7192D',
+    borderColor: '#D7192D',
+  },
+  stepNumber: {
+    color: '#FFF8E8',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  stepLabel: {
+    color: '#AAB7BE',
+    fontSize: 11,
     fontWeight: '700',
-    color: '#F5FAF8',
+    marginTop: 5,
   },
-  stepBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 6,
+  stepLabelActive: {
+    color: '#FFF8E8',
+  },
+  measurementCard: {
+    flex: 1,
+    minHeight: 430,
+    backgroundColor: '#191B20',
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#405C65',
-    borderRadius: 9,
-    backgroundColor: '#14262D',
+    borderColor: '#565B64',
+    borderTopColor: '#F04452',
+    borderTopWidth: 3,
+    padding: 16,
   },
-  stepBadgeText: {
-    color: '#A6D608',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  instructions: {
-    fontSize: 14,
-    color: '#D6E2E0',
-    marginBottom: 18,
-    lineHeight: 22,
-  },
-  startButton: {
-    backgroundColor: '#A6D608',
-    minHeight: 58,
-    borderRadius: 14,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
+  cardHeading: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 12,
-    borderWidth: 1,
-    borderColor: '#A6D608',
-    elevation: 2,
+    marginBottom: 14,
   },
-  startButtonText: {
-    color: '#000000',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  angleDisplay: {
+  cardIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#D7192D',
     alignItems: 'center',
-  },
-  angleCircle: {
-    width: 176,
-    height: 176,
-    borderRadius: 88,
-    backgroundColor: '#14262D',
     justifyContent: 'center',
+  },
+  cardHeadingCopy: {
+    flex: 1,
+  },
+  cardTitle: {
+    color: '#FFF8E8',
+    fontFamily: 'TekoBold',
+    fontSize: 24,
+    fontWeight: '900',
+    fontStyle: 'italic',
+  },
+  cardInstruction: {
+    color: '#BCC7CB',
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+  anglePage: {
+    flex: 1,
     alignItems: 'center',
-    borderWidth: 5,
-    borderColor: '#A6D608',
-    marginBottom: 20,
+    justifyContent: 'center',
+  },
+  angleGauge: {
+    width: 210,
+    height: 210,
+    borderRadius: 105,
+    borderWidth: 9,
+    borderColor: '#D7192D',
+    backgroundColor: '#111316',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
   },
   angleValue: {
-    fontSize: 48,
-    fontWeight: 'bold',
-    color: '#A6D608',
+    color: '#FFF8E8',
+    fontFamily: 'TekoBold',
+    fontSize: 52,
+    fontWeight: '900',
+    fontStyle: 'italic',
   },
-  angleLabel: {
-    fontSize: 14,
-    color: '#D6E2E0',
+  angleStatus: {
+    color: '#BCC7CB',
+    fontSize: 13,
     marginTop: 4,
   },
-  angleButtons: {
-    flexDirection: 'row',
-    gap: 12,
+  angleStatusStable: {
+    color: '#F04452',
   },
-  angleButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 54,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 12,
-    gap: 8,
-  },
-  saveButton: {
-    backgroundColor: '#267A58',
-    borderWidth: 1,
-    borderColor: '#8BD6A7',
-  },
-  cancelButton: {
-    backgroundColor: '#14262D',
-    borderWidth: 1,
-    borderColor: '#A6D608',
-  },
-  angleButtonText: {
-    color: '#F5FAF8',
+  angleHint: {
+    color: '#F04452',
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '800',
+    marginTop: 12,
   },
-  savedMeasurement: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 42,
-    paddingHorizontal: 12,
-    marginTop: 14,
-    gap: 6,
-    borderRadius: 11,
-    backgroundColor: 'rgba(139, 214, 167, 0.12)',
-  },
-  savedText: {
-    color: '#8BD6A7',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  arUnavailable: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 32,
-    paddingHorizontal: 20,
-    borderRadius: 16,
-    backgroundColor: '#14262D',
-    borderWidth: 1,
-    borderColor: '#28434B',
-    gap: 8,
-  },
-  arUnavailableTitle: {
-    color: '#F5FAF8',
-    fontSize: 18,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  arUnavailableText: {
-    color: '#CED9D6',
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  useMeasurementsButton: {
-    minHeight: 48,
+  primaryButton: {
+    minHeight: 56,
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    paddingHorizontal: 14,
-    marginTop: 16,
-    borderRadius: 12,
-    backgroundColor: '#A6D608',
+    borderRadius: 32,
+    backgroundColor: '#D7192D',
+    borderWidth: 3,
+    borderColor: '#F1ECEC',
+    borderTopColor: '#FF7A84',
+    borderBottomColor: '#690B17',
+    paddingHorizontal: 18,
+    shadowColor: '#D7192D',
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  useMeasurementsButtonText: {
-    color: '#000000',
-    fontSize: 14,
-    fontWeight: '700',
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontFamily: 'TekoBold',
+    fontSize: 17,
+    fontWeight: '900',
+    fontStyle: 'italic',
   },
-  photoContainer: {
-    marginTop: 8,
+  disabledButton: {
+    opacity: 0.45,
   },
-  instructionBanner: {
-    flexDirection: 'row',
+  secondaryButton: {
+    minHeight: 44,
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: '#14262D',
-    borderColor: '#405C65',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
+    justifyContent: 'center',
+  },
+  secondaryButtonText: {
+    color: '#E5E5E5',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  photoPage: {
+    flex: 1,
+  },
+  emptyPhoto: {
+    flex: 1,
+    minHeight: 330,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#25272D',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 14,
   },
-  instructionBannerActive: {
-    backgroundColor: '#A6D608',
-    borderWidth: 1,
-    borderColor: '#A6D608',
+  emptyPhotoTitle: {
+    color: '#FFF8E8',
+    fontSize: 21,
+    fontWeight: '900',
   },
-  instructionText: {
-    color: '#F5FAF8',
-    fontSize: 14,
-    flex: 1,
-    fontWeight: '700',
-    lineHeight: 20,
-  },
-  instructionTextActive: {
-    color: '#000000',
+  emptyPhotoText: {
+    color: '#BCC7CB',
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 6,
+    marginBottom: 18,
   },
   imageWrapper: {
     position: 'relative',
-    borderRadius: 12,
     overflow: 'hidden',
+    borderRadius: 14,
   },
   previewImage: {
-    width: PHOTO_CONTENT_WIDTH,
-    borderRadius: 12,
+    width: '100%',
   },
   svgOverlay: {
     position: 'absolute',
     top: 0,
     left: 0,
   },
-  calibrationStatus: {
+  photoStatus: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-start',
-    minHeight: 40,
-    paddingHorizontal: 12,
-    marginTop: 10,
-    gap: 8,
-    borderRadius: 10,
-    backgroundColor: '#14262D',
-  },
-  calibrationText: {
-    flex: 1,
-    color: '#D6E2E0',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  calibrationTextActive: {
-    color: '#8BD6A7',
-  },
-  measureButtons: {
-    flexDirection: 'column',
     gap: 9,
-    marginTop: 16,
+    backgroundColor: '#25272D',
+    borderRadius: 12,
+    marginTop: 10,
+    paddingHorizontal: 12,
   },
-  measureButton: {
-    width: '100%',
-    minHeight: 56,
-    backgroundColor: '#14262D',
-    borderColor: '#405C65',
+  statusDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#667684',
+  },
+  statusDotComplete: {
+    backgroundColor: '#D7192D',
+  },
+  statusText: {
+    flex: 1,
+    color: '#FFF8E8',
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  resultChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#D7192D',
     borderWidth: 1,
-    borderRadius: 13,
+    borderColor: '#F1ECEC',
+    borderRadius: 12,
+    marginTop: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    gap: 12,
   },
-  measureButtonActive: {
-    backgroundColor: '#A6D608',
-    borderColor: '#A6D608',
+  resultChipLabel: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
-  measureButtonDone: {
-    backgroundColor: '#267A58',
-    borderColor: '#8BD6A7',
+  resultChipValue: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '900',
   },
-  measureButtonText: {
-    flex: 1,
-    color: '#F5FAF8',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  measureButtonTextActive: {
-    color: '#000000',
-  },
-  measureButtonDisabled: {
-    opacity: 0.48,
-  },
-  resetButton: {
+  retakeButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
-    marginTop: 14,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: '#405C65',
-    borderRadius: 12,
     gap: 8,
   },
-  resetButtonText: {
-    color: '#C2D0CE',
+  retakeButtonText: {
+    color: '#F04452',
     fontSize: 14,
+    fontWeight: '800',
   },
-  summaryGrid: {
+  navigationRow: {
+    minHeight: 68,
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  summaryItem: {
-    flex: 1,
-    backgroundColor: '#14262D',
-    borderWidth: 1,
-    borderColor: '#405C65',
-    borderRadius: 13,
-    padding: 16,
-    minWidth: (width - 80) / 2 - 6,
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
   },
-  summaryLabel: {
-    color: '#C2D0CE',
-    fontSize: 12,
-    marginBottom: 4,
+  backButton: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
   },
-  summaryValue: {
-    color: '#A6D608',
-    fontSize: 24,
-    fontWeight: 'bold',
+  backButtonText: {
+    color: '#E5E5E5',
+    fontSize: 16,
+    fontWeight: '900',
   },
-  tipText: {
-    color: '#8BD6A7',
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 16,
+  nextButton: {
+    minWidth: 145,
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    borderRadius: 32,
+    backgroundColor: '#D7192D',
+    borderWidth: 3,
+    borderColor: '#F1ECEC',
+    borderTopColor: '#FF7A84',
+    borderBottomColor: '#690B17',
+    paddingHorizontal: 16,
+    shadowColor: '#D7192D',
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  tipsContainer: {
-    backgroundColor: '#14262D',
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#80653B',
+  nextButtonDisabled: {
+    opacity: 0.38,
   },
-  tipsTitle: {
-    color: '#E8B86D',
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 12,
-  },
-  tipItem: {
-    color: '#F2D39A',
-    fontSize: 13,
-    marginBottom: 6,
-    lineHeight: 18,
+  nextButtonText: {
+    color: '#FFFFFF',
+    fontFamily: 'TekoBold',
+    fontSize: 16,
+    fontWeight: '900',
+    fontStyle: 'italic',
   },
 });
