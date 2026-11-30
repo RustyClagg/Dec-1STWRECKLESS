@@ -1,10 +1,8 @@
 import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
 import {
-  Text,
   View,
   StyleSheet,
   ScrollView,
-  TextInput,
   TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
@@ -27,6 +25,11 @@ import { useBeginnerGuide } from '@/lib/BeginnerGuideContext';
 import type { MotorcycleModel } from '@/lib/motorcycleData';
 import { useAppCanvasDimensions } from '@/lib/appCanvas';
 import { RACING_THEME } from '@/lib/appTheme';
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+  AccessibilityTextInput as TextInput,
+} from '@/lib/accessibilityMode';
 import Svg, {
   Path,
   Circle,
@@ -69,17 +72,17 @@ const MeasureScreen = lazy(() =>
 
 export default function Index() {
   const { width: windowWidth, height: windowHeight } = useAppCanvasDimensions();
-  const isCompactPhone = windowWidth < 430;
+  const isCompactPhone = Math.min(windowWidth, windowHeight) <= 430;
   const isWideLayout = windowWidth >= 400 && windowWidth > windowHeight;
   const { startBeginnerGuide } = useBeginnerGuide();
   // Input states
   const [rampHeight, setRampHeight] = useState('23');
-  const [rampAngle, setRampAngle] = useState('');
+  const [rampAngle, setRampAngle] = useState('30');
   const [gapDistance, setGapDistance] = useState('23');
   const [bikeWeight, setBikeWeight] = useState('');
   const [selectedMotorcycle, setSelectedMotorcycle] = useState<MotorcycleModel | null>(null);
   const [riderWeight, setRiderWeight] = useState('');
-  const [landingHeight, setLandingHeight] = useState('23');
+  const [landingHeight, setLandingHeight] = useState('0');
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [inputStep, setInputStep] = useState(0);
 
@@ -519,11 +522,11 @@ export default function Index() {
   const clearForm = () => {
     stopPacing();
     setRampHeight('23');
-    setRampAngle('');
+    setRampAngle('30');
     setGapDistance('23');
     setBikeWeight('');
     setRiderWeight('');
-    setLandingHeight('23');
+    setLandingHeight('0');
     setResult(null);
     setShowResultsPage(false);
     setAnimationProgress(0);
@@ -1480,27 +1483,35 @@ export default function Index() {
           accessibilityLabel="WreckLess Jump Calculator"
           style={[
             styles.sloganHeader,
-            isCompactPhone && styles.compactSloganHeader,
+            isCompactPhone &&
+              (inputMethod === 'manual' ? styles.compactSloganHeader : styles.compactTextHeader),
           ]}
         >
-          <View style={styles.sloganCopy}>
-            <Image
-              source={require('../../assets/images/wreckless-racing-logo.jpeg')}
-              style={[styles.headerLogo, isCompactPhone && styles.compactHeaderLogo]}
-              resizeMode="contain"
-              accessible
-              accessibilityLabel="Wreck-Less Jump Calculator"
-            />
+          {inputMethod === 'manual' ? (
+            <View style={styles.sloganCopy}>
+              <Image
+                source={require('../../assets/images/wreckless-racing-logo.jpeg')}
+                style={[styles.headerLogo, isCompactPhone && styles.compactHeaderLogo]}
+                resizeMode="contain"
+                accessible
+                accessibilityLabel="Wreck-Less Jump Calculator"
+              />
+            </View>
+          ) : (
+            <Text style={styles.pageTitle}>MEASURE JUMP</Text>
+          )}
+          <View style={styles.headerActions}>
+            <AccessibilityModeButton />
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Instructions"
+              accessibilityHint="Replay the beginner walkthrough"
+              onPress={startBeginnerGuide}
+              style={styles.instructionsButton}
+            >
+              <Ionicons name="help-circle-outline" size={16} color={RACING_THEME.accent} />
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Instructions"
-            accessibilityHint="Replay the beginner walkthrough"
-            onPress={startBeginnerGuide}
-            style={styles.instructionsButton}
-          >
-            <Ionicons name="help-circle-outline" size={16} color={RACING_THEME.accent} />
-          </TouchableOpacity>
         </View>
         <View
           style={[
@@ -1604,7 +1615,7 @@ export default function Index() {
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.inputWizard}>
+          <View style={[styles.inputWizard, isCompactPhone && styles.compactInputWizard]}>
               <View style={styles.manualWizardHeading}>
                 <View style={styles.manualWizardProgressTrack}>
                   <View
@@ -1635,22 +1646,31 @@ export default function Index() {
                   styles.inputWizardCard,
                   isSliderStep && styles.inputSliderCard,
                   styles.inputWizardCardTransparent,
+                  isCompactPhone && styles.compactInputWizardCard,
+                  isCompactPhone && isSliderStep && styles.compactInputSliderCard,
                 ]}
               >
-                <View style={styles.manualWizardIcon}>
+                <View style={[styles.manualWizardIcon, isCompactPhone && styles.compactManualWizardIcon]}>
                   <Ionicons name={currentInputStep.icon} size={26} color={RACING_THEME.text} />
                 </View>
-                <Text style={styles.inputWizardTitle}>{currentInputStep.title}</Text>
-                <Text style={styles.inputWizardDescription}>
+                <Text style={[styles.inputWizardTitle, isCompactPhone && styles.compactInputWizardTitle]}>
+                  {currentInputStep.title}
+                </Text>
+                <Text
+                  style={[
+                    styles.inputWizardDescription,
+                    isCompactPhone && styles.compactInputWizardDescription,
+                  ]}
+                >
                   {currentInputStep.required ? 'Required for your calculation' : 'Optional measurement'}
                 </Text>
-                <Text style={styles.inputWizardLabel}>
+                <Text style={[styles.inputWizardLabel, isCompactPhone && styles.compactInputWizardLabel]}>
                   {currentInputStep.label}
                   {currentInputStep.required && <Text style={styles.required}> *</Text>}
                 </Text>
                 {currentSlider ? (
                   <View style={styles.inputSliderContainer}>
-                    <Text style={styles.inputSliderValue}>
+                    <Text style={[styles.inputSliderValue, isCompactPhone && styles.compactInputSliderValue]}>
                       {currentSlider.formatValue(currentSlider.value)}
                     </Text>
                     <View style={styles.inputSliderControlRow}>
@@ -1668,7 +1688,7 @@ export default function Index() {
                           minimumValue={currentSlider.min}
                           onValueChange={currentSlider.onValueChange}
                           step={currentSlider.step}
-                          style={styles.inputSlider}
+                          style={[styles.inputSlider, isCompactPhone && styles.compactInputSlider]}
                           testID={`${currentInputStep.key}-slider`}
                           thumbSize={28}
                           thumbTintColor={RACING_THEME.primary}
@@ -1692,6 +1712,7 @@ export default function Index() {
                     style={[
                       styles.inputWizardInput,
                       focusedField === currentInputStep.key && styles.inputFocused,
+                      isCompactPhone && styles.compactInputWizardInput,
                     ]}
                     value={currentInputStep.value}
                     onChangeText={currentInputStep.onChangeText}
@@ -1705,63 +1726,76 @@ export default function Index() {
                   />
                 )}
                 {!!currentInputStep.helperText && (
-                  <Text style={styles.inputWizardHelper}>{currentInputStep.helperText}</Text>
+                  <Text style={[styles.inputWizardHelper, isCompactPhone && styles.compactInputWizardHelper]}>
+                    {currentInputStep.helperText}
+                  </Text>
                 )}
               </View>
 
-              <View style={styles.inputWizardSecondaryActions}>
-                {inputStep > 0 ? (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setFocusedField(null);
-                      setInputStep((step) => Math.max(step - 1, 0));
-                    }}
-                    style={styles.inputWizardBackButton}
-                  >
-                    <Ionicons name="arrow-back" size={18} color={RACING_THEME.textSecondary} />
-                    <Text style={styles.inputWizardBackText}>Back</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <View />
-                )}
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  onPress={clearForm}
-                  style={styles.inputWizardResetButton}
-                >
-                  <Ionicons name="refresh" size={16} color={RACING_THEME.accent} />
-                  <Text style={styles.inputWizardResetText}>Reset Fields</Text>
-                </TouchableOpacity>
-              </View>
+          </View>
+        </ScrollView>
 
+        <View
+          pointerEvents={isCompactPhone ? 'box-none' : 'auto'}
+          style={[styles.inputWizardFooter, isCompactPhone && styles.compactInputWizardFooter]}
+        >
+          <View style={styles.inputWizardSecondaryActions}>
+            {inputStep > 0 ? (
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel={
-                  isFinalInputStep ? 'Calculate jump and show results' : 'Next input'
-                }
-                onPress={isFinalInputStep ? () => void calculateSpeed() : advanceInputStep}
-                disabled={isLoading}
-                style={styles.inputWizardNextButton}
+                onPress={() => {
+                  setFocusedField(null);
+                  setInputStep((step) => Math.max(step - 1, 0));
+                }}
+                style={styles.inputWizardBackButton}
               >
-                {isLoading ? (
-                  <ActivityIndicator color={RACING_THEME.text} />
-                ) : (
-                  <>
-                    <Text style={styles.inputWizardNextText}>
-                      {isFinalInputStep ? 'Calculate' : 'Next'}
-                    </Text>
-                    <Ionicons
-                      name={isFinalInputStep ? 'calculator' : 'arrow-forward'}
-                      size={20}
-                      color={RACING_THEME.text}
-                    />
-                  </>
-                )}
+                <Ionicons name="arrow-back" size={18} color={RACING_THEME.textSecondary} />
+                <Text style={styles.inputWizardBackText}>Back</Text>
               </TouchableOpacity>
+            ) : (
+              <View />
+            )}
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={clearForm}
+              style={styles.inputWizardResetButton}
+            >
+              <Ionicons name="refresh" size={16} color={RACING_THEME.accent} />
+              <Text style={styles.inputWizardResetText}>Reset Fields</Text>
+            </TouchableOpacity>
           </View>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={
+              isFinalInputStep ? 'Calculate jump and show results' : 'Next input'
+            }
+            onPress={isFinalInputStep ? () => void calculateSpeed() : advanceInputStep}
+            disabled={isLoading}
+            style={[styles.inputWizardNextButton, isCompactPhone && styles.compactInputWizardNextButton]}
+          >
+            {isLoading ? (
+              <ActivityIndicator color={RACING_THEME.accent} />
+            ) : (
+              <>
+                <Text
+                  style={[
+                    styles.inputWizardNextText,
+                    styles.compactInputWizardNextText,
+                  ]}
+                >
+                  {isFinalInputStep ? 'Calculate' : 'Next'}
+                </Text>
+                <Ionicons
+                  name={isFinalInputStep ? 'calculator' : 'arrow-forward'}
+                  size={20}
+                  color={RACING_THEME.accent}
+                />
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
 
-          {/* Results page */}
+        {/* Results page */}
           <Modal
             visible={showResultsPage && result !== null}
             animationType="slide"
@@ -1973,17 +2007,15 @@ export default function Index() {
                 </View>
               )}
 
-              {/* Warnings */}
               {result.warnings && result.warnings.length > 0 && (
-                <View style={styles.warningsContainer}>
-                  <Text style={styles.warningsTitle}>
-                    <Ionicons name="warning" size={18} color={RACING_THEME.accent} /> Safety Warnings
-                  </Text>
-                  {result.warnings.map((warning, index) => (
-                    <Text key={index} style={styles.warningText}>
-                      {warning}
+                <View style={styles.safetyNotice} accessibilityRole="alert">
+                  <Ionicons name="warning" size={16} color={RACING_THEME.accent} />
+                  <View style={styles.safetyNoticeCopy}>
+                    <Text style={styles.safetyNoticeTitle}>Safety notes</Text>
+                    <Text style={styles.safetyNoticeText}>
+                      {result.warnings.join(' • ')}
                     </Text>
-                  ))}
+                  </View>
                 </View>
               )}
 
@@ -2035,7 +2067,6 @@ export default function Index() {
               </View>
             </SafeAreaView>
           </Modal>
-        </ScrollView>
         </View>
 
         {inputMethod === 'measure' && (
@@ -2045,16 +2076,19 @@ export default function Index() {
                 ref={measureScreenRef}
                 onUseMeasurements={applyMeasurements}
                 onCompleteMeasurements={completeMeasurements}
+                showAccessibilityToggle={false}
               />
             </Suspense>
           </View>
         )}
-        <View style={styles.disclaimerFooter}>
-          <Ionicons name="information-circle" size={16} color={RACING_THEME.accent} />
-          <Text style={styles.disclaimerText}>
-            Physics estimates assume ideal conditions. Wind, terrain, setup, and rider technique affect real jumps. Always ride within your limits.
-          </Text>
-        </View>
+        {inputMethod === 'manual' && (
+          <View style={styles.disclaimerFooter}>
+            <Ionicons name="information-circle" size={16} color={RACING_THEME.accent} />
+            <Text style={styles.disclaimerText}>
+              Physics estimates assume ideal conditions. Wind, terrain, setup, and rider technique affect real jumps. Always ride within your limits.
+            </Text>
+          </View>
+        )}
       </KeyboardAvoidingView>
 
       {/* Save Modal */}
@@ -2245,20 +2279,34 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   compactSloganHeader: {
-    minHeight: 84,
+    minHeight: 62,
+    paddingVertical: 0,
+    paddingHorizontal: 8,
+  },
+  compactTextHeader: {
+    minHeight: 34,
+    paddingVertical: 0,
     paddingHorizontal: 8,
   },
   sloganCopy: {
     flex: 1,
     alignItems: 'center',
   },
+  pageTitle: {
+    flex: 1,
+    color: RACING_THEME.text,
+    fontFamily: 'TekoBold',
+    fontSize: 17,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
   headerLogo: {
     width: 190,
     height: 108,
   },
   compactHeaderLogo: {
-    width: 166,
-    height: 94,
+    width: 126,
+    height: 72,
   },
   instructionsButton: {
     width: 36,
@@ -2270,6 +2318,11 @@ const styles = StyleSheet.create({
     shadowColor: RACING_THEME.primary,
     shadowOpacity: 0.55,
     shadowRadius: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   sloganFirstLine: {
     color: RACING_THEME.text,
@@ -2352,7 +2405,8 @@ const styles = StyleSheet.create({
   },
   compactScrollContent: {
     paddingHorizontal: 12,
-    paddingBottom: 16,
+    paddingTop: 2,
+    paddingBottom: 112,
   },
   manualWizardScrollContent: {
     flexGrow: 1,
@@ -2452,6 +2506,11 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 20,
   },
+  compactInputWizard: {
+    gap: 8,
+    paddingTop: 4,
+    paddingBottom: 6,
+  },
   manualWizardHeading: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -2509,8 +2568,18 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
     elevation: 0,
   },
+  compactInputWizardCard: {
+    minHeight: 0,
+    paddingHorizontal: 12,
+    paddingTop: 2,
+    paddingBottom: 10,
+    justifyContent: 'flex-start',
+  },
   inputSliderCard: {
     minHeight: 330,
+  },
+  compactInputSliderCard: {
+    minHeight: 0,
   },
   manualWizardIcon: {
     width: 52,
@@ -2522,6 +2591,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: RACING_THEME.accent,
   },
+  compactManualWizardIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+  },
   inputWizardTitle: {
     marginTop: 12,
     color: RACING_THEME.text,
@@ -2531,11 +2605,21 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     textAlign: 'center',
   },
+  compactInputWizardTitle: {
+    marginTop: 5,
+    fontSize: 24,
+    lineHeight: 30,
+  },
   inputWizardDescription: {
     marginTop: 5,
     marginBottom: 22,
     color: '#BCC7CB',
     fontSize: 14,
+  },
+  compactInputWizardDescription: {
+    marginTop: 2,
+    marginBottom: 8,
+    fontSize: 12,
   },
   inputWizardLabel: {
     alignSelf: 'stretch',
@@ -2544,6 +2628,10 @@ const styles = StyleSheet.create({
     fontFamily: 'TekoBold',
     fontSize: 15,
     fontWeight: '800',
+  },
+  compactInputWizardLabel: {
+    marginBottom: 4,
+    fontSize: 14,
   },
   inputWizardInput: {
     alignSelf: 'stretch',
@@ -2559,6 +2647,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     borderWidth: 1,
     borderColor: RACING_THEME.primary,
+  },
+  compactInputWizardInput: {
+    minHeight: 52,
+    paddingVertical: 8,
+    fontSize: 24,
   },
   inputSliderContainer: {
     alignSelf: 'stretch',
@@ -2581,9 +2674,15 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
   },
+  compactInputSliderValue: {
+    fontSize: 34,
+  },
   inputSlider: {
     width: '100%',
     height: 40,
+  },
+  compactInputSlider: {
+    height: 32,
   },
   inputSliderRange: {
     flexDirection: 'row',
@@ -2604,11 +2703,30 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     textAlign: 'center',
   },
+  compactInputWizardHelper: {
+    marginTop: 5,
+    fontSize: 11,
+    lineHeight: 15,
+  },
   inputWizardSecondaryActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     minHeight: 42,
+  },
+  inputWizardFooter: {
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+  },
+  compactInputWizardFooter: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 2,
+    paddingHorizontal: 12,
+    paddingBottom: 4,
+    backgroundColor: 'transparent',
   },
   inputWizardBackButton: {
     flexDirection: 'row',
@@ -2635,24 +2753,41 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   inputWizardNextButton: {
-    minHeight: 56,
+    alignSelf: 'flex-end',
+    minWidth: 92,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    backgroundColor: RACING_THEME.primary,
-    borderWidth: 3,
-    borderColor: RACING_THEME.text,
-    borderTopColor: RACING_THEME.danger,
-    borderBottomColor: '#690B17',
-    borderRadius: 32,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderColor: 'transparent',
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderRadius: 0,
     paddingHorizontal: 18,
     paddingVertical: 12,
     marginBottom: 4,
-    shadowColor: RACING_THEME.primary,
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
+  },
+  compactInputWizardNextButton: {
+    alignSelf: 'flex-end',
+    minWidth: 92,
+    minHeight: 48,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderColor: 'transparent',
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderRadius: 0,
+    paddingVertical: 8,
+    marginBottom: 0,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   gapSliderSubmitButton: {
     flexShrink: 0,
@@ -2663,11 +2798,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   inputWizardNextText: {
-    color: RACING_THEME.text,
+    color: RACING_THEME.accent,
     fontFamily: 'TekoBold',
     fontSize: 17,
     fontWeight: '900',
     fontStyle: 'italic',
+  },
+  compactInputWizardNextText: {
+    color: RACING_THEME.accent,
   },
   wideFormContainer: {
     gap: 6,
@@ -3299,25 +3437,28 @@ const styles = StyleSheet.create({
     color: RACING_THEME.textSecondary,
     marginTop: 4,
   },
-  warningsContainer: {
-    backgroundColor: RACING_THEME.primarySoft,
-    borderRadius: 12,
-    padding: 16,
-    marginTop: 16,
-    borderWidth: 1,
-    borderColor: RACING_THEME.accentBorder,
+  safetyNotice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 10,
+    paddingLeft: 9,
+    borderLeftWidth: 2,
+    borderLeftColor: RACING_THEME.accent,
   },
-  warningsTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: RACING_THEME.accent,
-    marginBottom: 12,
+  safetyNoticeCopy: {
+    flex: 1,
   },
-  warningText: {
-    fontSize: 13,
+  safetyNoticeTitle: {
+    marginBottom: 2,
     color: RACING_THEME.accent,
-    marginBottom: 8,
-    lineHeight: 18,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  safetyNoticeText: {
+    color: RACING_THEME.textSecondary,
+    fontSize: 11,
+    lineHeight: 15,
   },
   disclaimer: {
     flexDirection: 'row',

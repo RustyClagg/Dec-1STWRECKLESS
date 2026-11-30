@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { View, Text, StyleSheet, Pressable, ScrollView, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -10,6 +10,7 @@ import { useSubscription } from '../_layout';
 import { BeginnerGuideProvider } from '@/lib/BeginnerGuideContext';
 import { useAppCanvasDimensions } from '@/lib/appCanvas';
 import { RACING_FONT, RACING_THEME } from '@/lib/appTheme';
+import { AccessibilityText as Text } from '@/lib/accessibilityMode';
 
 const TUTORIAL_STORAGE_KEY = 'wreckless_beginner_guide_seen_v1';
 
@@ -101,6 +102,8 @@ function CustomTabBar({
   onSelectGuideRoute,
 }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const viewport = useWindowDimensions();
+  const isCompactViewport = Math.min(viewport.width, viewport.height) <= 430;
   const currentRoute = state.routes[state.index]?.name;
 
   useEffect(() => {
@@ -119,7 +122,8 @@ function CustomTabBar({
         {
           backgroundColor: APP_THEME.tabBar,
           borderTopColor: APP_THEME.tabBarBorder,
-          paddingBottom: insets.bottom + 8,
+          paddingBottom: insets.bottom + (isCompactViewport ? 2 : 8),
+          paddingTop: isCompactViewport ? 3 : 6,
         },
       ]}
     >
@@ -151,6 +155,7 @@ function CustomTabBar({
                 shadowOpacity: 0.45,
                 shadowRadius: 8,
               },
+              isCompactViewport && styles.compactTabButton,
               isGuideTarget && styles.guideTabButton,
             ]}
           >
@@ -163,12 +168,13 @@ function CustomTabBar({
             )}
             <Ionicons
               name={routeIconMap[route.name] ?? 'ellipse'}
-              size={20}
+              size={isCompactViewport ? 18 : 20}
               color={isFocused ? RACING_THEME.text : APP_THEME.inactive}
             />
             <Text
               style={[
                 styles.tabLabel,
+                isCompactViewport && styles.compactTabLabel,
                 { color: isFocused ? RACING_THEME.text : APP_THEME.inactive },
               ]}
             >
@@ -539,7 +545,7 @@ export default function TabLayout() {
                   <Ionicons
                     name={tutorialStep < TUTORIAL_STEPS.length - 1 ? 'arrow-forward' : 'checkmark'}
                     size={18}
-                    color={RACING_THEME.text}
+                    color={RACING_THEME.accent}
                   />
                 </Pressable>
               </View>
@@ -618,12 +624,21 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     backgroundColor: RACING_THEME.background,
   },
+  compactTabButton: {
+    minHeight: 50,
+    gap: 1,
+    paddingVertical: 2,
+  },
   tabLabel: {
     fontFamily: RACING_FONT.display,
     fontSize: 14,
     fontStyle: 'italic',
     letterSpacing: 0.25,
     textAlign: 'center',
+  },
+  compactTabLabel: {
+    fontSize: 12,
+    letterSpacing: 0,
   },
   tutorialOverlay: {
     ...StyleSheet.absoluteFill,
@@ -764,10 +779,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
     borderRadius: 20,
-    backgroundColor: APP_THEME.accent,
+    backgroundColor: 'transparent',
   },
   tutorialPrimaryText: {
-    color: RACING_THEME.text,
+    color: RACING_THEME.accent,
     fontSize: 29,
     fontWeight: '900',
   },

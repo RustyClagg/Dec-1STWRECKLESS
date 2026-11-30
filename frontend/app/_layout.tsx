@@ -13,6 +13,7 @@ import {
   isPaywallEnabled,
   TrialInfo,
 } from '@/lib/appSupport';
+import { AccessibilityModeProvider } from '@/lib/accessibilityMode';
 
 interface SubscriptionContextType {
   isSubscribed: boolean;
@@ -133,43 +134,47 @@ export default function RootLayout() {
     setIsTrial(false);
   }, []);
   const isSplashScreen = segments.length === 1 && segments[0] === 'index';
-  const uiScale = isSplashScreen
+  const isCompactViewport = Math.min(width, height) <= 430;
+  const useViewportCanvas = isSplashScreen || isCompactViewport;
+  const uiScale = useViewportCanvas
     ? 1
     : Math.min(width / APP_CANVAS_WIDTH, height / APP_CANVAS_HEIGHT);
-  const frameWidth = isSplashScreen ? width : APP_CANVAS_WIDTH;
-  const frameHeight = isSplashScreen ? height : APP_CANVAS_HEIGHT;
+  const frameWidth = useViewportCanvas ? width : APP_CANVAS_WIDTH;
+  const frameHeight = useViewportCanvas ? height : APP_CANVAS_HEIGHT;
 
   return (
-    <SubscriptionContext.Provider value={{ 
-      isSubscribed, 
-      isLoading, 
-      deviceId, 
-      isTrial,
-      trialInfo,
-      statusMessage,
-      checkSubscription,
-      setSubscribed 
-    }}>
-      <AppCanvasProvider>
-        <View style={styles.appViewport}>
-          <View
-            style={{
-              width: frameWidth,
-              height: frameHeight,
-              transform: [{ scale: uiScale }],
-            }}
-          >
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="index" />
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="paywall" />
-              <Stack.Screen name="payment-success" />
-              <Stack.Screen name="payment-cancel" />
-            </Stack>
+    <AccessibilityModeProvider>
+      <SubscriptionContext.Provider value={{
+        isSubscribed,
+        isLoading,
+        deviceId,
+        isTrial,
+        trialInfo,
+        statusMessage,
+        checkSubscription,
+        setSubscribed,
+      }}>
+        <AppCanvasProvider dimensions={{ width: frameWidth, height: frameHeight }}>
+          <View style={styles.appViewport}>
+            <View
+              style={{
+                width: frameWidth,
+                height: frameHeight,
+                transform: [{ scale: uiScale }],
+              }}
+            >
+              <Stack screenOptions={{ headerShown: false }}>
+                <Stack.Screen name="index" />
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="paywall" />
+                <Stack.Screen name="payment-success" />
+                <Stack.Screen name="payment-cancel" />
+              </Stack>
+            </View>
           </View>
-        </View>
-      </AppCanvasProvider>
-    </SubscriptionContext.Provider>
+        </AppCanvasProvider>
+      </SubscriptionContext.Provider>
+    </AccessibilityModeProvider>
   );
 }
 

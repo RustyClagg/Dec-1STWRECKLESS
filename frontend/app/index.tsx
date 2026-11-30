@@ -9,6 +9,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { RACING_THEME } from '@/lib/appTheme';
+import { AccessibilityModeButton } from '@/lib/accessibilityMode';
 
 export default function StartupScreen() {
   const router = useRouter();
@@ -27,6 +28,9 @@ export default function StartupScreen() {
       />
       <StatusBar hidden />
       <View style={styles.safeArea} pointerEvents="box-none">
+        <View style={styles.accessibilityModeButton}>
+          <AccessibilityModeButton />
+        </View>
         <View style={styles.topActions}>
           <Pressable
             accessibilityRole="button"
@@ -92,6 +96,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     zIndex: 2,
+  },
+  accessibilityModeButton: {
+    position: 'absolute',
+    top: 82,
+    right: 12,
+    zIndex: 3,
   },
   iconButton: {
     width: '18%',

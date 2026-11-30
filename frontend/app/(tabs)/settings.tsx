@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,6 +14,10 @@ import { useRouter } from 'expo-router';
 import { getPreferredUnitSystem, savePreferredUnitSystem, UnitSystem } from '@/lib/preferences';
 import { useBeginnerGuide } from '@/lib/BeginnerGuideContext';
 import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+} from '@/lib/accessibilityMode';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -72,10 +75,10 @@ export default function SettingsScreen() {
           <Ionicons name="arrow-back" size={23} color={RACING_THEME.text} />
         </Pressable>
         <Text accessibilityRole="header" style={styles.headerTitle}>SETTINGS</Text>
-        <View style={styles.headerSpacer} />
+        <AccessibilityModeButton />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} scrollEnabled={false}>
         <Text style={styles.sectionEyebrow}>RIDE YOUR WAY</Text>
         <View style={styles.card}>
           <View style={styles.rowHeading}>

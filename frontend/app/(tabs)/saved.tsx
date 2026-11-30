@@ -1,6 +1,5 @@
 import React, { useState, useCallback, useMemo, useRef } from 'react';
 import {
-  Text,
   View,
   StyleSheet,
   ScrollView,
@@ -9,9 +8,7 @@ import {
   Alert,
   RefreshControl,
   Share,
-  TextInput,
   Modal,
-  Image,
 } from 'react-native';
 import type { ViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -30,12 +27,17 @@ import {
   RiderProfileData,
 } from '@/lib/appSupport';
 import { useBeginnerGuide } from '@/lib/BeginnerGuideContext';
-import { APP_CANVAS_WIDTH } from '@/lib/appCanvas';
+import { useAppCanvasDimensions } from '@/lib/appCanvas';
 import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
-
-const width = APP_CANVAS_WIDTH;
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+  AccessibilityTextInput as TextInput,
+} from '@/lib/accessibilityMode';
 
 export default function SavedScreen() {
+  const { width, height } = useAppCanvasDimensions();
+  const isCompactPhone = Math.min(width, height) <= 430;
   const router = useRouter();
   const { reportGuideTarget } = useBeginnerGuide();
   const savedListGuideTargetRef = useRef<ViewInstance>(null);
@@ -49,6 +51,7 @@ export default function SavedScreen() {
     });
   }, [reportGuideTarget]);
   const [calculations, setCalculations] = useState<SavedCalculation[]>([]);
+  const [calculationIndex, setCalculationIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lookupCode, setLookupCode] = useState('');
@@ -161,6 +164,10 @@ export default function SavedScreen() {
         .includes(query);
     });
   }, [calculations, searchQuery]);
+  const visibleCalculationIndex = Math.min(
+    calculationIndex,
+    Math.max(0, filteredCalculations.length - 1)
+  );
 
   const handleDelete = async (id: string, name: string) => {
     Alert.alert(
@@ -328,10 +335,10 @@ export default function SavedScreen() {
     const isMetric = calc.calculation.input_data.unit_system === 'metric';
     
     return (
-      <View key={calc.id} style={styles.card}>
+      <View key={calc.id} style={[styles.card, isCompactPhone && styles.compactCard]}>
         <View style={styles.cardHeader}>
           <View style={styles.cardTitleContainer}>
-            <Text style={styles.cardTitle}>{calc.name}</Text>
+            <Text style={styles.cardTitle} numberOfLines={isCompactPhone ? 1 : undefined}>{calc.name}</Text>
             {calc.is_shared && (
               <View style={styles.sharedBadge}>
                 <Ionicons name="share-social" size={12} color={RACING_THEME.text} />
@@ -343,7 +350,9 @@ export default function SavedScreen() {
         </View>
 
         {calc.description && (
-          <Text style={styles.cardDescription}>{calc.description}</Text>
+          <Text style={[styles.cardDescription, isCompactPhone && styles.compactCardDescription]} numberOfLines={isCompactPhone ? 1 : undefined}>
+            {calc.description}
+          </Text>
         )}
 
         <View style={styles.cardStats}>
@@ -368,7 +377,7 @@ export default function SavedScreen() {
         {calc.location && (
           <View style={styles.locationRow}>
             <Ionicons name="location" size={14} color={RACING_THEME.textSecondary} />
-            <Text style={styles.locationText}>
+            <Text style={styles.locationText} numberOfLines={isCompactPhone ? 1 : undefined}>
               {calc.location.address || `${calc.location.latitude.toFixed(4)}, ${calc.location.longitude.toFixed(4)}`}
             </Text>
           </View>
@@ -467,21 +476,21 @@ export default function SavedScreen() {
 
               <Text style={styles.detailsTitle}>Jump Details</Text>
               <View style={styles.detailsGrid}>
-                <View style={styles.detailItem}>
+                <View style={[styles.detailItem, { width: (width - 64) / 2 }]}>
                   <Text style={styles.detailLabel}>Gap Distance</Text>
                   <Text style={styles.detailValue}>
                     {selectedCalc.calculation.input_data.gap_distance} {isMetric ? 'm' : 'ft'}
                   </Text>
                 </View>
-                <View style={styles.detailItem}>
+                <View style={[styles.detailItem, { width: (width - 64) / 2 }]}>
                   <Text style={styles.detailLabel}>Ramp Angle</Text>
                   <Text style={styles.detailValue}>{selectedCalc.calculation.input_data.ramp_angle}°</Text>
                 </View>
-                <View style={styles.detailItem}>
+                <View style={[styles.detailItem, { width: (width - 64) / 2 }]}>
                   <Text style={styles.detailLabel}>Flight Time</Text>
                   <Text style={styles.detailValue}>{selectedCalc.calculation.flight_time_seconds}s</Text>
                 </View>
-                <View style={styles.detailItem}>
+                <View style={[styles.detailItem, { width: (width - 64) / 2 }]}>
                   <Text style={styles.detailLabel}>Max Height</Text>
                   <Text style={styles.detailValue}>
                     {isMetric ? selectedCalc.calculation.max_height_meters : selectedCalc.calculation.max_height_feet} {isMetric ? 'm' : 'ft'}
@@ -538,16 +547,11 @@ export default function SavedScreen() {
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
       
-      <View style={styles.header}>
+      <View style={[styles.header, isCompactPhone && styles.compactHeader]}>
         <View style={styles.headerTopRow}>
-          <Image
-            source={require('../../assets/images/wreckless-saved-spots.jpeg')}
-            style={styles.headerLogo}
-            resizeMode="contain"
-            accessible
-            accessibilityLabel="Wreck-Less Saved Spots"
-          />
+          <Text style={styles.title}>SAVED JUMPS</Text>
           <View style={styles.headerActions}>
+            <AccessibilityModeButton />
             <TouchableOpacity
               style={[styles.lookupButton, showSearch && styles.lookupButtonActive]}
               onPress={() => {
@@ -576,7 +580,10 @@ export default function SavedScreen() {
             <TextInput
               style={styles.searchInput}
               value={searchQuery}
-              onChangeText={setSearchQuery}
+              onChangeText={(value) => {
+                setSearchQuery(value);
+                setCalculationIndex(0);
+              }}
               placeholder="Filter saved jump math"
               placeholderTextColor={RACING_THEME.border}
               autoFocus
@@ -592,7 +599,7 @@ export default function SavedScreen() {
         )}
       </View>
 
-      {activeProfile && (
+      {activeProfile && !isCompactPhone && (
         <View style={styles.statsPanel}>
           <View style={styles.statsHeading}>
             <View>
@@ -643,7 +650,7 @@ export default function SavedScreen() {
         ref={savedListGuideTargetRef}
         onLayout={reportSavedListGuideTarget}
         collapsable={false}
-        style={styles.listHeading}
+        style={[styles.listHeading, isCompactPhone && styles.compactListHeading]}
       >
         <Text style={styles.listTitle}>Jump calculations</Text>
         <Text style={styles.listCount}>{calculations.length} SAVED</Text>
@@ -672,6 +679,7 @@ export default function SavedScreen() {
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
+          scrollEnabled={!isCompactPhone}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -680,8 +688,41 @@ export default function SavedScreen() {
             />
           }
         >
-          {filteredCalculations.map(renderCalculationCard)}
+          {isCompactPhone
+            ? renderCalculationCard(filteredCalculations[visibleCalculationIndex])
+            : filteredCalculations.map(renderCalculationCard)}
         </ScrollView>
+      )}
+      {!isLoading && isCompactPhone && filteredCalculations.length > 1 && (
+        <View style={styles.calculationPager}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Previous saved calculation"
+            disabled={visibleCalculationIndex === 0}
+            onPress={() => setCalculationIndex(visibleCalculationIndex - 1)}
+          >
+            <Ionicons
+              name="chevron-back"
+              size={22}
+              color={visibleCalculationIndex === 0 ? RACING_THEME.textMuted : RACING_THEME.accent}
+            />
+          </TouchableOpacity>
+          <Text style={styles.calculationPagerText}>
+            {visibleCalculationIndex + 1} OF {filteredCalculations.length}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Next saved calculation"
+            disabled={visibleCalculationIndex >= filteredCalculations.length - 1}
+            onPress={() => setCalculationIndex(visibleCalculationIndex + 1)}
+          >
+            <Ionicons
+              name="chevron-forward"
+              size={22}
+              color={visibleCalculationIndex >= filteredCalculations.length - 1 ? RACING_THEME.textMuted : RACING_THEME.accent}
+            />
+          </TouchableOpacity>
+        </View>
       )}
       <View style={styles.actionFooter}>
         <TouchableOpacity
@@ -766,15 +807,21 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: RACING_THEME.border,
   },
+  compactHeader: {
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
   headerTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  headerLogo: {
+  title: {
     flex: 1,
-    height: 118,
-    marginRight: 4,
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
+    fontSize: 17,
+    fontWeight: '900',
   },
   headerEyebrow: {
     color: RACING_THEME.primary,
@@ -782,13 +829,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 2,
     marginBottom: 3,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: RACING_THEME.text,
-    fontFamily: RACING_FONT.display,
-    letterSpacing: 0.3,
   },
   headerActions: {
     flexDirection: 'row',
@@ -960,6 +1000,25 @@ const styles = StyleSheet.create({
     borderLeftColor: RACING_THEME.primary,
     paddingLeft: 9,
   },
+  compactListHeading: {
+    marginTop: 4,
+    marginHorizontal: 10,
+    marginBottom: 4,
+    paddingBottom: 4,
+  },
+  calculationPager: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+  },
+  calculationPagerText: {
+    color: RACING_THEME.textSecondary,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
   listTitle: {
     color: RACING_THEME.text,
     fontFamily: RACING_FONT.display,
@@ -1056,6 +1115,10 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 11,
   },
+  compactCard: {
+    padding: 8,
+    marginBottom: 0,
+  },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1096,6 +1159,10 @@ const styles = StyleSheet.create({
     color: RACING_THEME.textSecondary,
     fontSize: 14,
     marginBottom: 12,
+  },
+  compactCardDescription: {
+    fontSize: 11,
+    marginBottom: 5,
   },
   cardStats: {
     flexDirection: 'row',
@@ -1239,7 +1306,6 @@ const styles = StyleSheet.create({
     backgroundColor: RACING_THEME.surface,
     borderRadius: 5,
     padding: 12,
-    width: (width - 64) / 2,
   },
   detailLabel: {
     color: RACING_THEME.textSecondary,

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
-  Text,
   Image,
   SafeAreaView,
   StyleSheet,
@@ -11,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
-  TextInput,
   Platform,
 } from 'react-native';
 import type { ViewInstance } from 'react-native';
@@ -39,11 +37,19 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useBeginnerGuide } from '@/lib/BeginnerGuideContext';
 import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
+import { useAppCanvasDimensions } from '@/lib/appCanvas';
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+  AccessibilityTextInput as TextInput,
+} from '@/lib/accessibilityMode';
 
 const MAX_SAVED_PROFILES = 3;
 type BikePickerField = 'year' | 'brand' | 'model';
 
 export default function Profile() {
+  const { width, height } = useAppCanvasDimensions();
+  const isCompactPhone = Math.min(width, height) <= 430;
   const router = useRouter();
   const { reportGuideTarget } = useBeginnerGuide();
   const savedBikesGuideTargetRef = useRef<ViewInstance>(null);
@@ -378,20 +384,19 @@ export default function Profile() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Image
-            source={require('../../assets/images/wreckless-profile.jpeg')}
-            style={styles.headerLogo}
-            resizeMode="contain"
-            accessible
-            accessibilityLabel="Wreck-Less Profile"
-          />
+      <ScrollView
+        scrollEnabled={!isCompactPhone}
+        contentContainerStyle={[styles.scrollContent, isCompactPhone && styles.compactScrollContent]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.header, isCompactPhone && styles.compactHeader]}>
+          <Text style={styles.pageTitle}>PROFILE</Text>
+          <AccessibilityModeButton />
         </View>
 
-        <View style={styles.detailsCard}>
+        <View style={[styles.detailsCard, isCompactPhone && styles.compactDetailsCard]}>
           <Text style={styles.detailTitle}>Rider body weight</Text>
-          <Text style={styles.detailText}>
+          <Text style={[styles.detailText, isCompactPhone && styles.compactDetailText]} numberOfLines={isCompactPhone ? 1 : undefined}>
             Save your weight once and it will be filled in automatically for jump calculations.
           </Text>
           <TextInput
@@ -424,7 +429,7 @@ export default function Profile() {
           ref={savedBikesGuideTargetRef}
           onLayout={reportSavedBikesGuideTarget}
           collapsable={false}
-          style={styles.sectionHeading}
+          style={[styles.sectionHeading, isCompactPhone && styles.compactSectionHeading]}
         >
           <View>
             <Text style={styles.sectionTitle}>Saved bikes</Text>
@@ -433,7 +438,28 @@ export default function Profile() {
           <Text style={styles.slotBadge}>{MAX_SAVED_PROFILES - profiles.length} slots left</Text>
         </View>
 
-        {profiles.map((profile) => {
+        {isCompactPhone && profiles.length > 0 && (
+          <View style={styles.compactBikeChoices}>
+            {profiles.map((profile) => {
+              const isActive = profile.id === activeProfileId;
+              return (
+                <TouchableOpacity
+                  key={profile.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isActive }}
+                  onPress={() => void chooseBikeProfile(profile)}
+                  style={[styles.compactBikeChoice, isActive && styles.compactBikeChoiceActive]}
+                >
+                  <Text style={styles.compactBikeChoiceText} numberOfLines={1}>
+                    {profile.motorcycle.brand} {profile.motorcycle.model}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {!isCompactPhone && profiles.map((profile) => {
           const isActive = profile.id === activeProfileId;
           const profileCompletedCount = jumps.filter(
             (jump) => jump.profileId === profile.id && jump.outcome === 'completed'
@@ -495,7 +521,7 @@ export default function Profile() {
 
         {profiles.length < MAX_SAVED_PROFILES && (
           <TouchableOpacity
-            style={styles.addBikeButton}
+            style={[styles.addBikeButton, isCompactPhone && styles.compactAddBikeButton]}
             onPress={openAddBike}
             accessibilityRole="button"
           >
@@ -504,7 +530,28 @@ export default function Profile() {
           </TouchableOpacity>
         )}
 
-        {activeProfile ? (
+        {activeProfile && isCompactPhone ? (
+          <View style={styles.compactActiveBikeCard}>
+            <Text style={styles.activeBikeTitle}>
+              {activeProfile.motorcycle.year} {activeProfile.motorcycle.brand} {activeProfile.motorcycle.model}
+            </Text>
+            <Text style={styles.compactDetailText}>
+              {activeProfile.motorcycle.engineCC > 0 ? `${activeProfile.motorcycle.engineCC} cc · ` : ''}
+              {activeProfile.motorcycle.weight_lbs} lb dry
+            </Text>
+            <Text style={styles.compactStatsText}>
+              Top {topSpeed ? `${topSpeed.toFixed(1)} mph` : '—'} · High {highestJump ? `${highestJump.toFixed(1)} ft` : '—'} · Gap {farthestGap ? `${farthestGap.toFixed(1)} ft` : '—'}
+            </Text>
+            <TouchableOpacity
+              style={[styles.logJumpButton, styles.compactLogJumpButton]}
+              onPress={() => setShowJumpModal(true)}
+              accessibilityRole="button"
+            >
+              <Ionicons name="add" size={18} color={RACING_THEME.text} />
+              <Text style={styles.logJumpText}>Log a jump</Text>
+            </TouchableOpacity>
+          </View>
+        ) : activeProfile ? (
           <>
             <View style={styles.activeBikeCard}>
               <View style={styles.activeBikeHeading}>
@@ -885,12 +932,25 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: RACING_THEME.background },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: RACING_THEME.background },
   scrollContent: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 36 },
+  compactScrollContent: { paddingHorizontal: 10, paddingTop: 2, paddingBottom: 4 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  headerLogo: { width: '78%', height: 82 },
+  compactHeader: { justifyContent: 'space-between', marginBottom: 2 },
+  pageTitle: { color: RACING_THEME.text, fontFamily: RACING_FONT.display, fontSize: 17, fontWeight: '900' },
   headerIcon: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: RACING_THEME.surface },
   title: { color: RACING_THEME.text, fontFamily: RACING_FONT.display, fontSize: 24, fontWeight: '800' },
   subtitle: { color: RACING_THEME.textSecondary, fontSize: 13, marginTop: 3 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  compactSectionHeading: { marginBottom: 4 },
+  compactDetailsCard: { padding: 8, marginTop: 0, borderWidth: 1, borderRadius: 10 },
+  compactDetailText: { color: RACING_THEME.textSecondary, fontSize: 11, lineHeight: 14, marginTop: 2 },
+  compactBikeChoices: { flexDirection: 'row', gap: 5, marginBottom: 5 },
+  compactBikeChoice: { flex: 1, minHeight: 34, justifyContent: 'center', paddingHorizontal: 5, borderWidth: 1, borderColor: RACING_THEME.border, borderRadius: 8, backgroundColor: RACING_THEME.surface },
+  compactBikeChoiceActive: { borderColor: RACING_THEME.primary, backgroundColor: RACING_THEME.primarySoft },
+  compactBikeChoiceText: { color: RACING_THEME.text, fontSize: 10, fontWeight: '700', textAlign: 'center' },
+  compactAddBikeButton: { minHeight: 36, marginBottom: 4, borderWidth: 1, borderRadius: 10 },
+  compactActiveBikeCard: { padding: 8, marginTop: 4, borderWidth: 1, borderColor: RACING_THEME.border, borderRadius: 10, backgroundColor: RACING_THEME.surface },
+  compactStatsText: { color: RACING_THEME.textSecondary, fontSize: 10, fontWeight: '700', marginTop: 3 },
+  compactLogJumpButton: { minHeight: 36, marginTop: 5, borderRadius: 8 },
   sectionTitle: { color: RACING_THEME.accent, fontFamily: RACING_FONT.display, fontSize: 20, fontWeight: '900', fontStyle: 'italic' },
   sectionHint: { color: RACING_THEME.textMuted, fontSize: 12, marginTop: 4 },
   slotBadge: { color: RACING_THEME.primary, backgroundColor: RACING_THEME.primarySoft, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, fontSize: 12, fontWeight: '700' },

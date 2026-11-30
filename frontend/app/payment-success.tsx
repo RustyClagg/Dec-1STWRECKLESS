@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Text,
   View,
   StyleSheet,
   ActivityIndicator,
@@ -13,6 +12,10 @@ import { useLocalSearchParams, router } from 'expo-router';
 import { useSubscription } from './_layout';
 import { BACKEND_URL, isPaywallEnabled } from '@/lib/appSupport';
 import { RACING_THEME } from '@/lib/appTheme';
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+} from '@/lib/accessibilityMode';
 
 export default function PaymentSuccessScreen() {
   const { session_id } = useLocalSearchParams();
@@ -90,6 +93,9 @@ export default function PaymentSuccessScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
+      <View style={styles.accessibilityModeButton}>
+        <AccessibilityModeButton />
+      </View>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -136,6 +142,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: RACING_THEME.background,
+  },
+  accessibilityModeButton: {
+    position: 'absolute',
+    top: 8,
+    right: 12,
+    zIndex: 1,
   },
   content: {
     flexGrow: 1,

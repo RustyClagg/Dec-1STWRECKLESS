@@ -13,10 +13,16 @@ const AppCanvasContext = createContext<AppCanvasDimensions>({
   height: APP_CANVAS_HEIGHT,
 });
 
-export function AppCanvasProvider({ children }: { children: ReactNode }) {
+export function AppCanvasProvider({
+  children,
+  dimensions = { width: APP_CANVAS_WIDTH, height: APP_CANVAS_HEIGHT },
+}: {
+  children: ReactNode;
+  dimensions?: AppCanvasDimensions;
+}) {
   return (
     <AppCanvasContext.Provider
-      value={{ width: APP_CANVAS_WIDTH, height: APP_CANVAS_HEIGHT }}
+      value={dimensions}
     >
       {children}
     </AppCanvasContext.Provider>

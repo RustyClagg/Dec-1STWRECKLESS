@@ -12,7 +12,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -24,6 +23,10 @@ import * as ImagePicker from 'expo-image-picker';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { useAppCanvasDimensions } from '@/lib/appCanvas';
 import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+} from '@/lib/accessibilityMode';
 
 const CREDIT_CARD_WIDTH_INCHES = 3.37;
 
@@ -48,12 +51,16 @@ export interface MeasureScreenHandle {
 interface MeasureScreenProps {
   onUseMeasurements?: (measurements: Measurements) => void;
   onCompleteMeasurements?: (measurements: Measurements) => void;
+  showAccessibilityToggle?: boolean;
 }
 
 const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
-  function MeasureScreen({ onUseMeasurements, onCompleteMeasurements }, ref) {
-  const { width } = useAppCanvasDimensions();
-    const isCompactPhone = width < 430;
+  function MeasureScreen(
+    { onUseMeasurements, onCompleteMeasurements, showAccessibilityToggle = true },
+    ref
+  ) {
+  const { width, height } = useAppCanvasDimensions();
+    const isCompactPhone = Math.min(width, height) <= 430;
     const photoContentWidth = Math.max(0, width - (isCompactPhone ? 36 : 64));
 
     const [step, setStep] = useState(0);
@@ -288,19 +295,23 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
         <StatusBar style="light" />
         <ScrollView
           style={styles.scrollView}
+          scrollEnabled={!isCompactPhone}
           contentContainerStyle={[styles.scrollContent, isCompactPhone && styles.compactScrollContent]}
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.progressHeader}>
+          <View style={[styles.progressHeader, isCompactPhone && styles.compactProgressHeader]}>
             <View>
               <Text style={styles.eyebrow}>MEASUREMENT SETUP</Text>
             </View>
-            <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: `${((step + 1) / 4) * 100}%` }]} />
+            <View style={styles.progressHeaderActions}>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${((step + 1) / 4) * 100}%` }]} />
+              </View>
+              {showAccessibilityToggle && <AccessibilityModeButton />}
             </View>
           </View>
 
-          <View style={styles.stepRail}>
+          <View style={[styles.stepRail, isCompactPhone && styles.compactStepRail]}>
             {stepDetails.map((detail, index) => {
               const complete = index === 0
                 ? measurements.rampAngle !== null
@@ -326,9 +337,9 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
             })}
           </View>
 
-          <View style={styles.measurementCard}>
-            <View style={styles.cardHeading}>
-              <View style={styles.cardIcon}>
+          <View style={[styles.measurementCard, isCompactPhone && styles.compactMeasurementCard]}>
+            <View style={[styles.cardHeading, isCompactPhone && styles.compactCardHeading]}>
+              <View style={[styles.cardIcon, isCompactPhone && styles.compactCardIcon]}>
                 <Ionicons name={stepDetails[step].icon} size={24} color={RACING_THEME.text} />
               </View>
               <View style={styles.cardHeadingCopy}>
@@ -341,14 +352,20 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
               <View style={styles.anglePage}>
                 {isCalibrating ? (
                   <>
-                    <View style={styles.angleGauge}>
-                      <Text style={styles.angleValue}>{currentAngle ?? '--'}°</Text>
+                    <View style={[styles.angleGauge, isCompactPhone && styles.compactAngleGauge]}>
+                      <Text style={[styles.angleValue, isCompactPhone && styles.compactAngleValue]}>
+                        {currentAngle ?? '--'}°
+                      </Text>
                       <Text style={[styles.angleStatus, angleStable && styles.angleStatusStable]}>
                         {angleStable ? 'Reading is stable' : 'Hold the phone still'}
                       </Text>
                     </View>
                     <TouchableOpacity
-                      style={[styles.primaryButton, !angleStable && styles.disabledButton]}
+                      style={[
+                        styles.primaryButton,
+                        isCompactPhone && styles.compactPrimaryButton,
+                        !angleStable && styles.disabledButton,
+                      ]}
                       onPress={confirmAngle}
                       disabled={!angleStable}
                       accessibilityRole="button"
@@ -362,12 +379,16 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
                   </>
                 ) : (
                   <>
-                    <View style={styles.angleGauge}>
+                    <View style={[styles.angleGauge, isCompactPhone && styles.compactAngleGauge]}>
                       <Ionicons name="phone-portrait-outline" size={58} color={RACING_THEME.accent} />
                       <Text style={styles.angleHint}>{measurements.rampAngle !== null ? `${measurements.rampAngle}° saved` : 'Ready to measure'}</Text>
                     </View>
                     <TouchableOpacity
-                      style={[styles.primaryButton, Platform.OS === 'web' && styles.disabledButton]}
+                      style={[
+                        styles.primaryButton,
+                        isCompactPhone && styles.compactPrimaryButton,
+                        Platform.OS === 'web' && styles.disabledButton,
+                      ]}
                       onPress={startAngleMeasurement}
                       disabled={Platform.OS === 'web'}
                       accessibilityRole="button"
@@ -383,13 +404,19 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
             ) : (
               <View style={styles.photoPage}>
                 {!image ? (
-                  <View style={styles.emptyPhoto}>
-                    <View style={styles.cameraIcon}>
+                  <View style={[styles.emptyPhoto, isCompactPhone && styles.compactEmptyPhoto]}>
+                    <View style={[styles.cameraIcon, isCompactPhone && styles.compactCameraIcon]}>
                       <Ionicons name="camera" size={34} color={RACING_THEME.accent} />
                     </View>
                     <Text style={styles.emptyPhotoTitle}>Add a jump photo</Text>
-                    <Text style={styles.emptyPhotoText}>Keep a standard credit card in the frame for scale.</Text>
-                    <TouchableOpacity style={styles.primaryButton} onPress={pickImage} accessibilityRole="button">
+                    <Text style={[styles.emptyPhotoText, isCompactPhone && styles.compactEmptyPhotoText]}>
+                      Keep a standard credit card in the frame for scale.
+                    </Text>
+                    <TouchableOpacity
+                      style={[styles.primaryButton, isCompactPhone && styles.compactPrimaryButton]}
+                      onPress={pickImage}
+                      accessibilityRole="button"
+                    >
                       <Ionicons name="camera" size={22} color={RACING_THEME.text} />
                       <Text style={styles.primaryButtonText}>Take Photo</Text>
                     </TouchableOpacity>
@@ -441,26 +468,39 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
             )}
           </View>
 
-          <View style={styles.navigationRow}>
-            {step > 0 ? (
-              <TouchableOpacity style={styles.backButton} onPress={backStep} accessibilityRole="button">
-                <Ionicons name="arrow-back" size={20} color={RACING_THEME.textSecondary} />
-                <Text style={styles.backButtonText}>Back</Text>
-              </TouchableOpacity>
-            ) : (
-              <View />
-            )}
-            <TouchableOpacity
-              style={[styles.nextButton, !hasCurrentValue() && styles.nextButtonDisabled]}
-              onPress={nextStep}
-              disabled={!hasCurrentValue()}
-              accessibilityRole="button"
-            >
-              <Text style={styles.nextButtonText}>{step === 3 ? 'Use Measurements' : 'Next'}</Text>
-              <Ionicons name="arrow-forward" size={20} color={RACING_THEME.text} />
-            </TouchableOpacity>
-          </View>
         </ScrollView>
+        <View
+          pointerEvents={isCompactPhone ? 'box-none' : 'auto'}
+          style={[styles.navigationRow, isCompactPhone && styles.compactNavigationRow]}
+        >
+          {step > 0 ? (
+            <TouchableOpacity style={styles.backButton} onPress={backStep} accessibilityRole="button">
+              <Ionicons name="arrow-back" size={20} color={RACING_THEME.textSecondary} />
+              <Text style={styles.backButtonText}>Back</Text>
+            </TouchableOpacity>
+          ) : (
+            <View />
+          )}
+          <TouchableOpacity
+            style={[
+              styles.nextButton,
+              !hasCurrentValue() && styles.nextButtonDisabled,
+              isCompactPhone && styles.compactNextButton,
+            ]}
+            onPress={nextStep}
+            disabled={!hasCurrentValue()}
+            accessibilityRole="button"
+          >
+            <Text style={styles.nextButtonText}>
+              {step === 3 ? 'Use Measurements' : 'Next'}
+            </Text>
+            <Ionicons
+              name="arrow-forward"
+              size={20}
+              color={RACING_THEME.accent}
+            />
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
@@ -484,6 +524,8 @@ const styles = StyleSheet.create({
   },
   compactScrollContent: {
     paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 72,
   },
   progressHeader: {
     flexDirection: 'row',
@@ -491,6 +533,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 16,
     marginBottom: 14,
+  },
+  compactProgressHeader: {
+    marginBottom: 8,
+  },
+  progressHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   eyebrow: {
     color: RACING_THEME.accent,
@@ -515,6 +565,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 12,
+  },
+  compactStepRail: {
+    marginBottom: 8,
   },
   stepItem: {
     flex: 1,
@@ -562,11 +615,19 @@ const styles = StyleSheet.create({
     borderTopWidth: 3,
     padding: 16,
   },
+  compactMeasurementCard: {
+    minHeight: 350,
+    padding: 12,
+  },
   cardHeading: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     marginBottom: 14,
+  },
+  compactCardHeading: {
+    gap: 8,
+    marginBottom: 10,
   },
   cardIcon: {
     width: 48,
@@ -575,6 +636,11 @@ const styles = StyleSheet.create({
     backgroundColor: RACING_THEME.primary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  compactCardIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
   },
   cardHeadingCopy: {
     flex: 1,
@@ -608,12 +674,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 18,
   },
+  compactAngleGauge: {
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+    borderWidth: 7,
+    marginBottom: 12,
+  },
   angleValue: {
     color: RACING_THEME.text,
     fontFamily: RACING_FONT.display,
     fontSize: 52,
     fontWeight: '900',
     fontStyle: 'italic',
+  },
+  compactAngleValue: {
+    fontSize: 44,
   },
   angleStatus: {
     color: '#BCC7CB',
@@ -648,6 +724,10 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 4,
   },
+  compactPrimaryButton: {
+    minHeight: 48,
+    paddingHorizontal: 12,
+  },
   primaryButtonText: {
     color: RACING_THEME.text,
     fontFamily: RACING_FONT.display,
@@ -677,6 +757,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  compactEmptyPhoto: {
+    minHeight: 250,
+  },
   cameraIcon: {
     width: 72,
     height: 72,
@@ -685,6 +768,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
+  },
+  compactCameraIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    marginBottom: 8,
   },
   emptyPhotoTitle: {
     color: RACING_THEME.text,
@@ -697,6 +786,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 6,
     marginBottom: 18,
+  },
+  compactEmptyPhotoText: {
+    marginBottom: 10,
+    fontSize: 12,
   },
   imageWrapper: {
     position: 'relative',
@@ -777,6 +870,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: 10,
   },
+  compactNavigationRow: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 2,
+    minHeight: 58,
+    paddingHorizontal: 14,
+    paddingTop: 4,
+    backgroundColor: 'transparent',
+  },
   backButton: {
     minHeight: 48,
     flexDirection: 'row',
@@ -790,31 +894,46 @@ const styles = StyleSheet.create({
   },
   nextButton: {
     minWidth: 145,
-    minHeight: 52,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    borderRadius: 32,
-    backgroundColor: RACING_THEME.primary,
-    borderWidth: 3,
-    borderColor: RACING_THEME.text,
-    borderTopColor: RACING_THEME.danger,
-    borderBottomColor: '#690B17',
+    borderRadius: 0,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderColor: 'transparent',
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
     paddingHorizontal: 16,
-    shadowColor: RACING_THEME.primary,
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
+  },
+  compactNextButton: {
+    minWidth: 132,
+    minHeight: 48,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderColor: 'transparent',
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderRadius: 0,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   nextButtonDisabled: {
     opacity: 0.38,
   },
   nextButtonText: {
-    color: RACING_THEME.text,
+    color: RACING_THEME.accent,
     fontFamily: RACING_FONT.display,
     fontSize: 16,
     fontWeight: '900',
     fontStyle: 'italic',
+  },
+  compactNextButtonText: {
+    color: RACING_THEME.accent,
   },
 });

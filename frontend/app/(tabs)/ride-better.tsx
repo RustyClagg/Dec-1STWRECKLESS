@@ -10,13 +10,17 @@ import {
   ScrollView,
   StatusBar,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Ellipse, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
+import { useAppCanvasDimensions } from '@/lib/appCanvas';
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+} from '@/lib/accessibilityMode';
 
 const SAFETY_SECTIONS = [
   {
@@ -643,6 +647,8 @@ function SafetyCoverageFigure({ coveredParts }: { coveredParts: Set<SafetyBodyPa
 }
 
 export default function RideBetterScreen() {
+  const { width, height } = useAppCanvasDimensions();
+  const isCompactPhone = Math.min(width, height) <= 430;
   const [checkedTips, setCheckedTips] = useState<Set<string>>(() => new Set());
   const [quizVisible, setQuizVisible] = useState(false);
   const [quizIndex, setQuizIndex] = useState(0);
@@ -650,6 +656,8 @@ export default function RideBetterScreen() {
   const [quizSubmitted, setQuizSubmitted] = useState(false);
   const [shuffledQuiz, setShuffledQuiz] = useState<QuizQuestion[]>([]);
   const [tipReference, setTipReference] = useState<SafetyReference | null>(null);
+  const [activeSafetySectionIndex, setActiveSafetySectionIndex] = useState(0);
+  const [activeTipIndex, setActiveTipIndex] = useState(0);
 
   const quizScore = quizAnswers.reduce(
     (score, answer, index) =>
@@ -693,6 +701,12 @@ export default function RideBetterScreen() {
       }
     });
   });
+  const activeSafetySection =
+    SAFETY_SECTIONS[activeSafetySectionIndex] ?? SAFETY_SECTIONS[0];
+  const activeTipIndexForSection = Math.min(
+    activeTipIndex,
+    Math.max(0, activeSafetySection.tips.length - 1)
+  );
 
   const toggleSafetyTip = (tipId: string) => {
     setCheckedTips((current) => {
@@ -715,58 +729,91 @@ export default function RideBetterScreen() {
         resizeMode="cover"
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          scrollEnabled={!isCompactPhone}
+          contentContainerStyle={[styles.content, isCompactPhone && styles.compactContent]}
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.header}>
-            <Image
-              source={require('../../assets/images/wreckless-logo.png')}
-              style={styles.headerLogo}
-              resizeMode="contain"
-              accessible
-              accessibilityLabel="Wreck-Less"
-            />
+          <View style={styles.pageHeaderRow}>
+            <View style={[styles.pageTitleCard, isCompactPhone && styles.compactPageTitleCard]}>
+              <Text style={styles.eyebrow}>RIDER GUIDANCE</Text>
+              <Text style={styles.pageTitle}>Safety</Text>
+            </View>
+            <AccessibilityModeButton />
           </View>
 
-          <View style={styles.pageTitleCard}>
-            <Text style={styles.eyebrow}>RIDER GUIDANCE</Text>
-            <Text style={styles.pageTitle}>Safety</Text>
-          </View>
-
-          <View style={styles.coverageCard}>
+          <View style={[styles.coverageCard, isCompactPhone && styles.compactCoverageCard]}>
             <View style={styles.coverageHeading}>
               <Text style={styles.coverageTitle}>Your Safety Coverage</Text>
               <Text style={styles.coverageCount}>
                 {checkedTips.size}/{totalSafetyTips}
               </Text>
             </View>
-            <SafetyCoverageFigure coveredParts={coveredParts} />
-            <View style={styles.coverageLegend}>
+            {!isCompactPhone && <SafetyCoverageFigure coveredParts={coveredParts} />}
+            {!isCompactPhone && <View style={styles.coverageLegend}>
                 <View style={[styles.coverageLegendSwatch, styles.coverageLegendYellow]} />
               <Text style={styles.coverageLegendText}>
                   Yellow = covered
               </Text>
                 <View style={[styles.coverageLegendSwatch, styles.coverageLegendRed]} />
                 <Text style={styles.coverageLegendText}>Red = vulnerable</Text>
-            </View>
+            </View>}
           </View>
 
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Pass safety quiz for 1 month free premium"
             onPress={openQuiz}
-            style={styles.quizButton}
+            style={[styles.quizButton, isCompactPhone && styles.compactQuizButton]}
           >
-            <Text style={styles.quizButtonText}>
+            <Text style={[styles.quizButtonText, isCompactPhone && styles.compactQuizButtonText]}>
               Pass Safety Quiz for 1 Month Free Premium
             </Text>
           </Pressable>
 
-          {SAFETY_SECTIONS.map((section) => (
-            <View key={section.title} style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>{section.title}</Text>
-              {section.tips.map((tip, index) => {
+          {isCompactPhone && (
+            <View style={styles.compactSafetyPager}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Previous safety topic"
+                disabled={activeSafetySectionIndex === 0}
+                onPress={() => {
+                  setActiveSafetySectionIndex((index) => Math.max(0, index - 1));
+                  setActiveTipIndex(0);
+                }}
+              >
+                <Ionicons
+                  name="chevron-back"
+                  size={20}
+                  color={activeSafetySectionIndex === 0 ? RACING_THEME.textMuted : RACING_THEME.accent}
+                />
+              </Pressable>
+              <Text style={styles.compactSafetyPagerText}>
+                TOPIC {activeSafetySectionIndex + 1} OF {SAFETY_SECTIONS.length}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Next safety topic"
+                disabled={activeSafetySectionIndex >= SAFETY_SECTIONS.length - 1}
+                onPress={() => {
+                  setActiveSafetySectionIndex((index) => Math.min(SAFETY_SECTIONS.length - 1, index + 1));
+                  setActiveTipIndex(0);
+                }}
+              >
+                <Ionicons
+                  name="chevron-forward"
+                  size={20}
+                  color={activeSafetySectionIndex >= SAFETY_SECTIONS.length - 1 ? RACING_THEME.textMuted : RACING_THEME.accent}
+                />
+              </Pressable>
+            </View>
+          )}
+
+          {(isCompactPhone ? [activeSafetySection] : SAFETY_SECTIONS).map((section) => (
+            <View key={section.title} style={[styles.sectionCard, isCompactPhone && styles.compactSectionCard]}>
+              <Text style={[styles.sectionTitle, isCompactPhone && styles.compactSectionTitle]}>{section.title}</Text>
+              {(isCompactPhone ? [section.tips[activeTipIndexForSection]] : section.tips).map((tip, index) => {
                 const critical = isLifeSavingTip(tip);
+                const displayTipIndex = isCompactPhone ? activeTipIndexForSection : index;
                 const tipId = `${section.title}:${tip}`;
                 const isChecked = checkedTips.has(tipId);
                 return (
@@ -774,6 +821,7 @@ export default function RideBetterScreen() {
                     key={tip}
                     style={[
                       styles.tipRow,
+                      isCompactPhone && styles.compactTipRow,
                       critical && styles.criticalTipRow,
                       isChecked && styles.checkedTipRow,
                     ]}
@@ -782,7 +830,7 @@ export default function RideBetterScreen() {
                       styles.tipNumber,
                       critical && styles.criticalTipNumber,
                     ]}>
-                      <Text style={styles.tipNumberText}>{index + 1}</Text>
+                      <Text style={styles.tipNumberText}>{displayTipIndex + 1}</Text>
                     </View>
                     <Pressable
                       accessibilityRole="checkbox"
@@ -822,6 +870,37 @@ export default function RideBetterScreen() {
                   </View>
                 );
               })}
+              {isCompactPhone && section.tips.length > 1 && (
+                <View style={styles.compactTipPager}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Previous tip"
+                    disabled={activeTipIndexForSection === 0}
+                    onPress={() => setActiveTipIndex((index) => Math.max(0, index - 1))}
+                  >
+                    <Ionicons
+                      name="chevron-back"
+                      size={20}
+                      color={activeTipIndexForSection === 0 ? RACING_THEME.textMuted : RACING_THEME.accent}
+                    />
+                  </Pressable>
+                  <Text style={styles.compactSafetyPagerText}>
+                    TIP {activeTipIndexForSection + 1} OF {section.tips.length}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Next tip"
+                    disabled={activeTipIndexForSection >= section.tips.length - 1}
+                    onPress={() => setActiveTipIndex((index) => Math.min(section.tips.length - 1, index + 1))}
+                  >
+                    <Ionicons
+                      name="chevron-forward"
+                      size={20}
+                      color={activeTipIndexForSection >= section.tips.length - 1 ? RACING_THEME.textMuted : RACING_THEME.accent}
+                    />
+                  </Pressable>
+                </View>
+              )}
             </View>
           ))}
         </ScrollView>
@@ -1069,9 +1148,9 @@ export default function RideBetterScreen() {
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => setQuizIndex((current) => current + 1)}
-                    style={styles.quizNavButton}
+                    style={[styles.quizNavButton, styles.floatingQuizNextButton]}
                   >
-                    <Text style={styles.quizNavText}>Next</Text>
+                    <Text style={[styles.quizNavText, styles.floatingQuizNextText]}>Next</Text>
                   </Pressable>
                 ) : (
                   <Pressable
@@ -1104,19 +1183,38 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 32,
   },
+  compactContent: {
+    paddingHorizontal: 10,
+    paddingBottom: 4,
+  },
   header: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingTop: 8,
   },
+  compactHeader: {
+    paddingTop: 1,
+  },
   headerLogo: {
     width: '92%',
     height: 118,
   },
+  compactHeaderLogo: {
+    height: 68,
+  },
+  pageHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   pageTitleCard: {
+    flex: 1,
     alignSelf: 'center',
     alignItems: 'center',
     marginBottom: 16,
+  },
+  compactPageTitleCard: {
+    marginBottom: 4,
   },
   eyebrow: {
     color: RACING_THEME.accent,
@@ -1139,11 +1237,36 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: RACING_THEME.surface,
   },
+  compactCoverageCard: {
+    marginBottom: 6,
+    padding: 8,
+    borderRadius: 10,
+  },
   coverageHeading: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
+  },
+  compactSafetyPager: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+  },
+  compactSafetyPagerText: {
+    color: RACING_THEME.textSecondary,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  compactTipPager: {
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
   },
   coverageTitle: {
     color: RACING_THEME.text,
@@ -1187,6 +1310,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: RACING_THEME.surface,
   },
+  compactSectionCard: {
+    marginBottom: 0,
+    padding: 8,
+    borderRadius: 10,
+  },
   sectionTitle: {
     marginBottom: 12,
     color: RACING_THEME.accent,
@@ -1194,12 +1322,21 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '900',
   },
+  compactSectionTitle: {
+    marginBottom: 4,
+    fontSize: 15,
+  },
   tipRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 9,
     marginBottom: 10,
     paddingVertical: 5,
+  },
+  compactTipRow: {
+    gap: 6,
+    marginBottom: 4,
+    paddingVertical: 2,
   },
   criticalTipRow: {
     paddingHorizontal: 10,
@@ -1455,11 +1592,20 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: RACING_THEME.primary,
   },
+  compactQuizButton: {
+    minHeight: 40,
+    marginBottom: 4,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
   quizButtonText: {
     color: RACING_THEME.text,
     fontSize: 16,
     fontWeight: '900',
     textAlign: 'center',
+  },
+  compactQuizButtonText: {
+    fontSize: 12,
   },
   quizModal: {
     flex: 1,
@@ -1575,6 +1721,15 @@ const styles = StyleSheet.create({
     color: RACING_THEME.text,
     fontSize: 15,
     fontWeight: '900',
+  },
+  floatingQuizNextButton: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderColor: 'transparent',
+    borderRadius: 0,
+  },
+  floatingQuizNextText: {
+    color: RACING_THEME.accent,
   },
   quizSubmitButton: {
     flex: 1,

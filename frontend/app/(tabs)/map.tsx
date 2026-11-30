@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
-  Text,
   View,
   StyleSheet,
   TouchableOpacity,
@@ -8,7 +7,7 @@ import {
   ScrollView,
   RefreshControl,
   Modal,
-  Image,
+  Platform,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,8 +24,14 @@ import {
 } from '@/lib/appSupport';
 import { useBeginnerGuideTarget } from '@/lib/BeginnerGuideContext';
 import { RACING_FONT, RACING_THEME } from '@/lib/appTheme';
+import { useAppCanvasDimensions } from '@/lib/appCanvas';
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+  AccessibilityTextInput,
+} from '@/lib/accessibilityMode';
 
-const SATELLITE_MAP_HTML = `<!doctype html>
+const KERN_COUNTY_MAP_HTML = `<!doctype html>
 <html>
   <head>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
@@ -79,11 +84,20 @@ const SATELLITE_MAP_HTML = `<!doctype html>
         font: 12px sans-serif;
         white-space: nowrap;
       }
+      .leaflet-control-layers {
+        border: 1px solid #565B64 !important;
+        border-radius: 8px !important;
+        background: #191B20 !important;
+        color: #FFF8E8 !important;
+      }
+      .leaflet-control-layers label {
+        color: #FFF8E8;
+      }
     </style>
   </head>
   <body>
     <div id="map"></div>
-    <div id="map-error">Satellite imagery is unavailable. Check your internet connection.</div>
+    <div id="map-error">Map tiles are unavailable. Check your internet connection.</div>
     <script>
       window.addEventListener('error', () => {
         const error = document.getElementById('map-error');
@@ -96,23 +110,48 @@ const SATELLITE_MAP_HTML = `<!doctype html>
       crossorigin=""
     ></script>
     <script>
-      const map = L.map('map', { zoomControl: false }).setView([39.8283, -98.5795], 4);
-      const tileLayer = L.tileLayer(
+      const kernCountyCenter = [35.35, -118.73];
+      const map = L.map('map', {
+        zoomControl: false,
+        scrollWheelZoom: true,
+        touchZoom: true,
+        doubleClickZoom: true
+      }).setView(kernCountyCenter, 8);
+      const streetLayer = L.tileLayer(
+        'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap contributors'
+        }
+      ).addTo(map);
+      const satelliteLayer = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
         {
           maxZoom: 19,
           attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'
         }
+      );
+      L.control.layers(
+        { 'Street map': streetLayer, 'Satellite': satelliteLayer },
+        undefined,
+        { position: 'topleft', collapsed: true }
       ).addTo(map);
       const markers = L.layerGroup().addTo(map);
-      tileLayer.on('tileerror', () => {
+      streetLayer.on('tileerror', () => {
         document.getElementById('map-error').style.display = 'block';
       });
-      tileLayer.on('tileload', () => {
+      streetLayer.on('tileload', () => {
         document.getElementById('map-error').style.display = 'none';
       });
 
-      window.updateSatelliteMap = ({ center, zoom, locations, userLocation, focusedJump }) => {
+      window.updateKernCountyMap = ({
+        center,
+        zoom,
+        locations,
+        userLocation,
+        focusedJump,
+        searchResult
+      }) => {
         map.setView(center, zoom);
         markers.clearLayers();
 
@@ -130,7 +169,12 @@ const SATELLITE_MAP_HTML = `<!doctype html>
           popup.textContent = location.name;
           marker.bindPopup(popup);
           marker.on('click', () => {
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: 'select', id: location.id }));
+            const message = JSON.stringify({ type: 'select', id: location.id });
+            if (window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(message);
+            } else {
+              window.parent.postMessage(message, '*');
+            }
           });
         });
 
@@ -159,14 +203,31 @@ const SATELLITE_MAP_HTML = `<!doctype html>
             fillOpacity: 1
           }).bindPopup('You are here').addTo(markers);
         }
+
+        if (searchResult) {
+          L.circleMarker([searchResult.latitude, searchResult.longitude], {
+            radius: 9,
+            color: '#FFF8E8',
+            weight: 3,
+            fillColor: '#F04452',
+            fillOpacity: 1
+          }).bindPopup(searchResult.name).addTo(markers).openPopup();
+        }
       };
 
+      window.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'update') {
+          window.updateKernCountyMap(event.data.payload);
+        }
+      });
       window.addEventListener('load', () => setTimeout(() => map.invalidateSize(), 100));
     </script>
   </body>
 </html>`;
 
 export default function MapScreen() {
+  const { width, height } = useAppCanvasDimensions();
+  const isCompactPhone = Math.min(width, height) <= 430;
   const mapGuideTarget = useBeginnerGuideTarget('map');
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -199,16 +260,25 @@ export default function MapScreen() {
     : '';
   const [previousFocusKey, setPreviousFocusKey] = useState(focusKey);
   const [locations, setLocations] = useState<MapLocation[]>([]);
+  const [locationIndex, setLocationIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [selectedLocation, setSelectedLocation] = useState<MapLocation | null>(null);
-  const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number }>({ lat: 39.8283, lng: -98.5795 }); // US center
-  const [mapZoom, setMapZoom] = useState(4);
+  const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number }>({ lat: 35.35, lng: -118.73 });
+  const [mapZoom, setMapZoom] = useState(8);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMessage, setSearchMessage] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchResult, setSearchResult] = useState<{
+    latitude: number;
+    longitude: number;
+    name: string;
+  } | null>(null);
   const isMountedRef = useRef(true);
   const mapWebViewRef = useRef<WebView<object>>(null);
+  const mapIframeRef = useRef<HTMLIFrameElement | null>(null);
   const isMapLoadedRef = useRef(false);
-  const initialLocationDecisionMadeRef = useRef(false);
 
   if (focusKey !== previousFocusKey) {
     setPreviousFocusKey(focusKey);
@@ -218,7 +288,7 @@ export default function MapScreen() {
     }
   }
 
-  const updateSatelliteMap = useCallback(() => {
+  const updateKernCountyMap = useCallback(() => {
     if (!isMapLoadedRef.current) {
       return;
     }
@@ -237,16 +307,51 @@ export default function MapScreen() {
       })),
       userLocation,
       focusedJump,
+      searchResult,
     }).replace(/</g, '\\u003c');
 
-    mapWebViewRef.current?.injectJavaScript(
-      `window.updateSatelliteMap(${mapData}); true;`
-    );
-  }, [focusedJump, locations, mapCenter, mapZoom, userLocation]);
+    if (Platform.OS === 'web') {
+      mapIframeRef.current?.contentWindow?.postMessage(
+        { type: 'update', payload: JSON.parse(mapData) },
+        '*'
+      );
+    } else {
+      mapWebViewRef.current?.injectJavaScript(
+        `window.updateKernCountyMap(${mapData}); true;`
+      );
+    }
+  }, [focusedJump, locations, mapCenter, mapZoom, searchResult, userLocation]);
 
   useEffect(() => {
-    updateSatelliteMap();
-  }, [updateSatelliteMap]);
+    updateKernCountyMap();
+  }, [updateKernCountyMap]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') {
+      return;
+    }
+
+    const handleMapMessage = (event: MessageEvent) => {
+      if (event.source !== mapIframeRef.current?.contentWindow) {
+        return;
+      }
+
+      try {
+        const message = JSON.parse(event.data as string) as { type?: string; id?: string };
+        if (message.type === 'select' && message.id) {
+          const location = locations.find((item) => item.id === message.id);
+          if (location) {
+            setSelectedLocation(location);
+          }
+        }
+      } catch (error) {
+        console.error('Could not read map interaction:', error);
+      }
+    };
+
+    window.addEventListener('message', handleMapMessage);
+    return () => window.removeEventListener('message', handleMapMessage);
+  }, [locations]);
 
   const fetchLocations = useCallback(async () => {
     try {
@@ -271,12 +376,6 @@ export default function MapScreen() {
 
       setLocations(data);
       
-      // Center map on locations if available
-      if (data.length > 0) {
-        const avgLat = data.reduce((sum: number, loc: MapLocation) => sum + loc.latitude, 0) / data.length;
-        const avgLng = data.reduce((sum: number, loc: MapLocation) => sum + loc.longitude, 0) / data.length;
-        setMapCenter({ lat: avgLat, lng: avgLng });
-      }
     } catch (error) {
       console.error('Error fetching locations:', error);
     } finally {
@@ -323,34 +422,105 @@ export default function MapScreen() {
     };
   }, [fetchLocations]);
 
-  useEffect(() => {
-    if (initialLocationDecisionMadeRef.current) {
-      return;
-    }
-    initialLocationDecisionMadeRef.current = true;
-    if (focusedJump) {
-      return;
-    }
-
-    const task = requestIdleCallback(() => {
-      void getUserLocation();
-    });
-    return () => cancelIdleCallback(task);
-  }, [focusedJump, getUserLocation]);
-
-  const clearFocusedJump = () => {
+  const clearFocusedJump = useCallback(() => {
     router.setParams({
       focusLat: undefined,
       focusLng: undefined,
       focusName: undefined,
       focusId: undefined,
     });
-  };
+  }, [router]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     void fetchLocations();
   }, [fetchLocations]);
+
+  const searchMap = useCallback(async () => {
+    const query = searchQuery.trim();
+    if (!query) {
+      setSearchMessage('Enter a place or address in Kern County.');
+      return;
+    }
+
+    const savedMatch = locations.find((location) =>
+      `${location.name} ${location.address ?? ''}`.toLowerCase().includes(query.toLowerCase())
+    );
+    setSelectedLocation(null);
+    if (savedMatch) {
+      clearFocusedJump();
+      setSearchResult({
+        latitude: savedMatch.latitude,
+        longitude: savedMatch.longitude,
+        name: savedMatch.name,
+      });
+      setMapCenter({ lat: savedMatch.latitude, lng: savedMatch.longitude });
+      setMapZoom(13);
+      setSearchMessage(`Showing saved location: ${savedMatch.name}`);
+      return;
+    }
+
+    setIsSearching(true);
+    setSearchMessage('');
+    setSearchResult(null);
+    try {
+      const searchParams = new URLSearchParams({
+        format: 'jsonv2',
+        q: `${query}, Kern County, California`,
+        viewbox: '-120.2,36.0,-117.4,34.7',
+        bounded: '1',
+        limit: '1',
+      });
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?${searchParams.toString()}`,
+        { headers: { Accept: 'application/json' } }
+      );
+      if (!response.ok) {
+        throw new Error(`Place search failed (HTTP ${response.status}).`);
+      }
+      const results: { lat: string; lon: string; display_name: string }[] = await response.json();
+      const result = results[0];
+      const latitude = result ? Number(result.lat) : NaN;
+      const longitude = result ? Number(result.lon) : NaN;
+      if (
+        !result ||
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        Math.abs(latitude) > 90 ||
+        Math.abs(longitude) > 180
+      ) {
+        setSearchMessage('No matching place found in Kern County.');
+        return;
+      }
+
+      clearFocusedJump();
+      setSearchResult({
+        latitude,
+        longitude,
+        name: result.display_name.split(',').slice(0, 2).join(','),
+      });
+      setMapCenter({ lat: latitude, lng: longitude });
+      setMapZoom(13);
+      setSearchMessage(`Found: ${result.display_name}`);
+    } catch (error) {
+      setSearchMessage(
+        error instanceof Error
+          ? `${error.message} Try a saved location or check your connection.`
+          : 'Place search failed. Check your connection and try again.'
+      );
+    } finally {
+      setIsSearching(false);
+    }
+  }, [clearFocusedJump, locations, searchQuery]);
+
+  const showKernCounty = () => {
+    clearFocusedJump();
+    setSelectedLocation(null);
+    setSearchResult(null);
+    setMapCenter({ lat: 35.35, lng: -118.73 });
+    setMapZoom(8);
+    setSearchMessage('Showing Kern County.');
+  };
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -361,37 +531,59 @@ export default function MapScreen() {
     });
   };
 
-  const renderSatelliteMap = () => {
+  const renderCountyMap = () => {
     return (
       <View
         ref={mapGuideTarget.ref}
         onLayout={mapGuideTarget.onLayout}
         collapsable={false}
-        style={styles.mapContainer}
+        style={[styles.mapContainer, isCompactPhone && styles.compactMapContainer]}
       >
-        <WebView<object>
-          ref={mapWebViewRef}
-          source={{ html: SATELLITE_MAP_HTML }}
-          style={styles.mapWebView}
-          originWhitelist={['*']}
-          javaScriptEnabled
-          domStorageEnabled
-          scrollEnabled={false}
-          nestedScrollEnabled
-          onLoadEnd={() => {
-            isMapLoadedRef.current = true;
-            updateSatelliteMap();
-          }}
-          onMessage={(event) => {
-            const message = JSON.parse(event.nativeEvent.data);
-            if (message.type === 'select') {
-              const location = locations.find((item) => item.id === message.id);
-              if (location) {
-                setSelectedLocation(location);
+        {Platform.OS === 'web' ? (
+          React.createElement('iframe', {
+            ref: mapIframeRef,
+            title: 'Zoomable Kern County map',
+            srcDoc: KERN_COUNTY_MAP_HTML,
+            onLoad: () => {
+              isMapLoadedRef.current = true;
+              updateKernCountyMap();
+            },
+            style: {
+              width: '100%',
+              height: '100%',
+              border: 0,
+              borderRadius: 12,
+            },
+          })
+        ) : (
+          <WebView<object>
+            ref={mapWebViewRef}
+            source={{ html: KERN_COUNTY_MAP_HTML }}
+            style={styles.mapWebView}
+            originWhitelist={['*']}
+            javaScriptEnabled
+            domStorageEnabled
+            scrollEnabled={false}
+            nestedScrollEnabled
+            onLoadEnd={() => {
+              isMapLoadedRef.current = true;
+              updateKernCountyMap();
+            }}
+            onMessage={(event) => {
+              try {
+                const message = JSON.parse(event.nativeEvent.data) as { type?: string; id?: string };
+                if (message.type === 'select' && message.id) {
+                  const location = locations.find((item) => item.id === message.id);
+                  if (location) {
+                    setSelectedLocation(location);
+                  }
+                }
+              } catch (error) {
+                console.error('Could not read map interaction:', error);
               }
-            }
-          }}
-        />
+            }}
+          />
+        )}
         
         {/* Map controls */}
         <View style={styles.mapControls}>
@@ -442,11 +634,13 @@ export default function MapScreen() {
       key={loc.id}
       style={[
         styles.locationCard,
+        isCompactPhone && styles.compactLocationCard,
         selectedLocation?.id === loc.id && styles.locationCardSelected,
       ]}
       onPress={() => {
         clearFocusedJump();
         setSelectedLocation(loc);
+        setSearchResult(null);
         setMapCenter({ lat: loc.latitude, lng: loc.longitude });
         setMapZoom(8);
       }}
@@ -485,19 +679,18 @@ export default function MapScreen() {
     </TouchableOpacity>
   );
 
+  const visibleLocationIndex = Math.min(locationIndex, Math.max(0, locations.length - 1));
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
       
       {/* Header */}
-      <View style={styles.header}>
-        <Image
-          source={require('../../assets/images/wreckless-explore.jpeg')}
-          style={styles.headerLogo}
-          resizeMode="contain"
-          accessible
-          accessibilityLabel="Wreck-Less Explore"
-        />
+      <View style={[styles.header, isCompactPhone && styles.compactHeader]}>
+        <View style={styles.headerTitleRow}>
+          <Text style={styles.title}>EXPLORE</Text>
+          <AccessibilityModeButton />
+        </View>
         <Text style={styles.subtitle}>{locations.length} saved locations</Text>
       </View>
 
@@ -509,6 +702,7 @@ export default function MapScreen() {
       ) : (
         <ScrollView
           style={styles.scrollView}
+          scrollEnabled={!isCompactPhone}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -517,14 +711,94 @@ export default function MapScreen() {
             />
           }
         >
-          {/* Satellite Map */}
-          {renderSatelliteMap()}
+          <View style={[styles.searchSection, isCompactPhone && styles.compactSearchSection]}>
+            <View style={styles.searchRow}>
+              <Ionicons name="search" size={19} color={RACING_THEME.textMuted} />
+              <AccessibilityTextInput
+                accessibilityLabel="Search places in Kern County"
+                onChangeText={setSearchQuery}
+                onSubmitEditing={() => void searchMap()}
+                placeholder="Search Kern County"
+                placeholderTextColor={RACING_THEME.textMuted}
+                returnKeyType="search"
+                style={styles.searchInput}
+                value={searchQuery}
+              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Search Kern County"
+                disabled={isSearching}
+                onPress={() => void searchMap()}
+                style={styles.searchButton}
+              >
+                {isSearching ? (
+                  <ActivityIndicator size="small" color={RACING_THEME.text} />
+                ) : (
+                  <Ionicons name="arrow-forward" size={19} color={RACING_THEME.text} />
+                )}
+              </TouchableOpacity>
+            </View>
+            <View style={styles.searchDetails}>
+              <Text style={styles.searchAttribution}>Map & search © OpenStreetMap</Text>
+              <TouchableOpacity onPress={showKernCounty} accessibilityRole="button">
+                <Text style={styles.countyButtonText}>Show all Kern County</Text>
+              </TouchableOpacity>
+            </View>
+            {!!searchMessage && (
+              <Text accessibilityLiveRegion="polite" style={styles.searchMessage}>
+                {searchMessage}
+              </Text>
+            )}
+          </View>
+
+          {/* Zoomable Kern County Map */}
+          {renderCountyMap()}
           
           {/* Location List */}
           {locations.length > 0 ? (
-            <View style={styles.locationsList}>
-              <Text style={styles.sectionTitle}>All Locations</Text>
-              {locations.map((loc, index) => renderLocationCard(loc, index))}
+            <View style={[styles.locationsList, isCompactPhone && styles.compactLocationsList]}>
+              {isCompactPhone ? (
+                <>
+                  <View style={styles.compactLocationPager}>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Previous saved location"
+                      disabled={visibleLocationIndex === 0}
+                      onPress={() => setLocationIndex(Math.max(0, visibleLocationIndex - 1))}
+                    >
+                      <Ionicons
+                        name="chevron-back"
+                        size={22}
+                        color={visibleLocationIndex === 0 ? RACING_THEME.textMuted : RACING_THEME.accent}
+                      />
+                    </TouchableOpacity>
+                    <Text style={[styles.sectionTitle, styles.compactSectionTitle]}>
+                      LOCATION {visibleLocationIndex + 1} OF {locations.length}
+                    </Text>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Next saved location"
+                      disabled={visibleLocationIndex >= locations.length - 1}
+                      onPress={() => setLocationIndex(Math.min(locations.length - 1, visibleLocationIndex + 1))}
+                    >
+                      <Ionicons
+                        name="chevron-forward"
+                        size={22}
+                        color={visibleLocationIndex >= locations.length - 1 ? RACING_THEME.textMuted : RACING_THEME.accent}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                  {renderLocationCard(
+                    locations[visibleLocationIndex],
+                    visibleLocationIndex
+                  )}
+                </>
+              ) : (
+                <>
+                  <Text style={styles.sectionTitle}>All Locations</Text>
+                  {locations.map((loc, index) => renderLocationCard(loc, index))}
+                </>
+              )}
             </View>
           ) : (
             <View style={styles.emptyContainer}>
@@ -635,10 +909,13 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: RACING_THEME.borderSubtle,
   },
-  headerLogo: {
-    width: '92%',
-    alignSelf: 'center',
-    height: 118,
+  compactHeader: {
+    paddingVertical: 1,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   title: {
     fontSize: 24,
@@ -681,11 +958,72 @@ const styles = StyleSheet.create({
   scrollView: {
     flex: 1,
   },
+  searchSection: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 8,
+  },
+  compactSearchSection: {
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  searchRow: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingLeft: 14,
+    paddingRight: 5,
+    borderWidth: 1,
+    borderColor: RACING_THEME.border,
+    borderRadius: 12,
+    backgroundColor: RACING_THEME.surface,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 10,
+    color: RACING_THEME.text,
+    fontSize: 15,
+  },
+  searchButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9,
+    backgroundColor: RACING_THEME.primary,
+  },
+  searchDetails: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 8,
+  },
+  searchAttribution: {
+    color: RACING_THEME.textMuted,
+    fontSize: 11,
+  },
+  countyButtonText: {
+    color: RACING_THEME.accent,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  searchMessage: {
+    marginTop: 8,
+    color: RACING_THEME.textSecondary,
+    fontSize: 12,
+  },
   mapContainer: {
     margin: 20,
     marginBottom: 0,
     position: 'relative',
-    height: 300,
+    height: 380,
+  },
+  compactMapContainer: {
+    marginHorizontal: 12,
+    height: 230,
   },
   mapWebView: {
     width: '100%',
@@ -732,12 +1070,27 @@ const styles = StyleSheet.create({
   locationsList: {
     padding: 20,
   },
+  compactLocationsList: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 8,
+  },
+  compactLocationPager: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '600',
     color: RACING_THEME.text,
     marginBottom: 16,
     fontFamily: RACING_FONT.display,
+  },
+  compactSectionTitle: {
+    marginBottom: 0,
+    fontSize: 13,
   },
   locationCard: {
     backgroundColor: RACING_THEME.surface,
@@ -746,6 +1099,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderWidth: 1,
     borderColor: 'transparent',
+  },
+  compactLocationCard: {
+    padding: 10,
+    marginBottom: 0,
   },
   locationCardSelected: {
     borderColor: RACING_THEME.primary,

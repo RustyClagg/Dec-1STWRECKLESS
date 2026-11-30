@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Text,
   View,
   StyleSheet,
   TouchableOpacity,
@@ -18,6 +17,10 @@ import * as Linking from 'expo-linking';
 import { useSubscription } from './_layout';
 import { BACKEND_URL, isPaywallEnabled } from '@/lib/appSupport';
 import { RACING_THEME } from '@/lib/appTheme';
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+} from '@/lib/accessibilityMode';
 
 export default function PaywallScreen() {
   const { deviceId, checkSubscription } = useSubscription();
@@ -136,6 +139,7 @@ export default function PaywallScreen() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Logo/Header */}
         <View style={styles.header}>
+          <AccessibilityModeButton style={styles.accessibilityModeButton} />
           <Image
             source={require('../assets/images/wreckless-logo.jpg')}
             style={styles.logo}
@@ -263,6 +267,13 @@ const styles = StyleSheet.create({
     width: 280,
     height: 153,
     marginBottom: 8,
+    position: 'relative',
+  },
+  accessibilityModeButton: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    zIndex: 1,
   },
   featuresContainer: {
     backgroundColor: RACING_THEME.surface,

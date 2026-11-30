@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Text,
   View,
   StyleSheet,
   TouchableOpacity,
@@ -11,11 +10,18 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { RACING_THEME } from '@/lib/appTheme';
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+} from '@/lib/accessibilityMode';
 
 export default function PaymentCancelScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
+      <View style={styles.accessibilityModeButton}>
+        <AccessibilityModeButton />
+      </View>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -44,6 +50,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: RACING_THEME.background,
+  },
+  accessibilityModeButton: {
+    position: 'absolute',
+    top: 8,
+    right: 12,
+    zIndex: 1,
   },
   content: {
     flexGrow: 1,
