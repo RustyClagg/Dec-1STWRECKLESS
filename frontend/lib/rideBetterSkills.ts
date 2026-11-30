@@ -1,4 +1,5 @@
 import type { Ionicons } from '@expo/vector-icons';
+import { RACING_THEME } from './appTheme';
 
 export type Lesson = {
   title: string;
@@ -99,7 +100,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Body Position & Balance',
     subtitle: 'Stay balanced as the bike and terrain change',
     icon: 'body',
-    color: '#A6D608',
+    color: RACING_THEME.primary,
     overview:
       'Rider posture is dynamic: terrain, braking, acceleration, and turning all move the bike-rider balance point. Pro-level technique is not one fixed pose; it is the ability to stay relaxed, centered, and ready to move while keeping the bike controlled.',
     lessons: [
@@ -126,7 +127,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Standing and Seated Transitions',
     subtitle: 'Change riding positions smoothly and intentionally',
     icon: 'swap-vertical',
-    color: '#82B6FF',
+    color: RACING_THEME.accent,
     overview:
       'Standing and sitting are tools, not badges of speed. Smooth transitions help a rider adapt to turns, bumps, and straights without sudden weight shifts. Track shape, bike setup, visibility, and rider skill determine when a position change is useful.',
     lessons: [
@@ -153,7 +154,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Throttle Control',
     subtitle: 'Practice smooth, measured power inputs',
     icon: 'speedometer',
-    color: '#E8B86D',
+    color: RACING_THEME.accent,
     overview:
       'Throttle response varies between motorcycles and surfaces. Smooth, predictable inputs make it easier to feel traction and maintain balance; abrupt opening or closing can unsettle the chassis. There is no universal throttle recipe for every obstacle.',
     lessons: [
@@ -180,7 +181,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Braking Control',
     subtitle: 'Develop measured braking on predictable ground',
     icon: 'hand-left',
-    color: '#FF7A86',
+    color: RACING_THEME.danger,
     overview:
       'Motocross braking articles from MXA discuss planning braking points and adapting to the surface. For learning, the priority is controlled stopping—not racing deeper into turns. Traction, slope, and posture change quickly, so build the skill at a pace that leaves a clear margin.',
     lessons: [
@@ -207,7 +208,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Shifting & Clutch Use',
     subtitle: 'Coordinate gear changes with smooth control',
     icon: 'settings',
-    color: '#B79CFF',
+    color: RACING_THEME.accent,
     overview:
       'Gear choice affects engine response, deceleration, and how settled the motorcycle feels. MXA’s shifting guide highlights that motorcycles differ and that rider inputs can influence chassis behavior. Start by learning your own bike’s controls and manufacturer guidance.',
     lessons: [
@@ -234,7 +235,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Cornering Fundamentals',
     subtitle: 'See the turn early and build a repeatable line',
     icon: 'navigate',
-    color: '#8BD6A7',
+    color: RACING_THEME.accent,
     overview:
       'Cornering combines vision, line choice, balance, traction, and speed selection. Professional race lines are shaped by the track and competition; a new rider should prioritize a clear view and a controlled exit rather than copying a pro’s pace or exact body position.',
     lessons: [
@@ -261,7 +262,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Berms',
     subtitle: 'Read the bank and leave room for the exit',
     icon: 'trending-up',
-    color: '#A6D608',
+    color: RACING_THEME.primary,
     overview:
       'A berm is a built-up bank that can support a turn, but its shape, rutting, and condition change throughout a session. MXA’s pro footage shows how differently elite riders use berms; beginners should first learn to identify a smooth, open line at low speed.',
     lessons: [
@@ -288,7 +289,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Flat Turns',
     subtitle: 'Manage a turn without a raised bank',
     icon: 'return-down-forward',
-    color: '#82B6FF',
+    color: RACING_THEME.accent,
     overview:
       'A flat turn provides less physical support than a berm, so traction and balance matter. Surface moisture, loose material, and camber can make the same corner feel different lap to lap. Learn to read conditions and choose a modest line before trying to carry more speed.',
     lessons: [
@@ -315,7 +316,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Ruts',
     subtitle: 'Read rut depth, shape, and exit before committing',
     icon: 'git-branch',
-    color: '#E8B86D',
+    color: RACING_THEME.accent,
     overview:
       'Ruts can guide the front wheel, but they also constrain steering and vary in depth and shape. MXA’s rut feature discusses looking ahead, smoothness, and balance, and references techniques used by experienced racers. Those advanced cues are not a reason to force a rut beyond your level.',
     lessons: [
@@ -342,7 +343,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Whoops',
     subtitle: 'Understand repeated bumps and when to bypass them',
     icon: 'trail-sign',
-    color: '#FF7A86',
+    color: RACING_THEME.danger,
     overview:
       'Whoops are repeated bumps with speed-sensitive behavior and high consequences for a mistake. MXA’s professional-rider coverage describes techniques for race-level sections; beginners should treat whoops as an advanced feature and learn first on small, predictable terrain with coaching.',
     lessons: [
@@ -369,7 +370,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Jumping & Landings',
     subtitle: 'Learn feature assessment and progression before airtime',
     icon: 'airplane',
-    color: '#B79CFF',
+    color: RACING_THEME.accent,
     overview:
       'Jump shape, takeoff condition, speed, suspension, wind, rider position, and landing geometry all affect flight. Even professional coverage stresses how demanding landings are. This guide focuses on preparation and progression; it does not prescribe a speed or guarantee a safe jump.',
     lessons: [
@@ -396,7 +397,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Air Control',
     subtitle: 'Understand bike pitch without guessing at corrections',
     icon: 'move',
-    color: '#82B6FF',
+    color: RACING_THEME.accent,
     overview:
       'The bike can pitch or rotate in the air, and rider input may affect it. The safe response is highly situation-specific, so a generic throttle-versus-brake instruction can be misleading. Use professional videos as observation and seek direct coaching before attempting jumps.',
     lessons: [
@@ -423,7 +424,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Step-up Jumps',
     subtitle: 'Assess an elevated landing with a coach',
     icon: 'arrow-up-circle',
-    color: '#A6D608',
+    color: RACING_THEME.primary,
     overview:
       'A step-up landing is higher than its takeoff, which can hide the landing surface and change the required trajectory. A magazine feature or pro video may show the obstacle, but it cannot establish your readiness or a safe approach speed.',
     lessons: [
@@ -450,7 +451,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Step-down Jumps',
     subtitle: 'Account for a lower landing and changing visibility',
     icon: 'arrow-down-circle',
-    color: '#FF7A86',
+    color: RACING_THEME.danger,
     overview:
       'A step-down lands lower than the takeoff and can create a longer flight or a visually deceptive gap. The landing may be difficult to see from the approach. Treat it as an advanced feature that requires a track-specific coach assessment.',
     lessons: [
@@ -477,7 +478,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Doubles & Jump Combinations',
     subtitle: 'Recognize linked features as advanced track hazards',
     icon: 'albums',
-    color: '#E8B86D',
+    color: RACING_THEME.accent,
     overview:
       'Doubles and linked jump combinations require judging multiple takeoffs and landings with little time to reassess. A missed or obscured landing can create immediate danger for following riders. This topic is about recognition and coaching, not instructions for clearing a gap.',
     lessons: [
@@ -504,7 +505,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Starts',
     subtitle: 'Practice race starts in a designated, controlled area',
     icon: 'flag',
-    color: '#8BD6A7',
+    color: RACING_THEME.accent,
     overview:
       'Starts combine traction, reaction, balance, clutch, and nearby riders. MXA’s start coverage discusses pro race preparation, but a start gate can be hazardous and equipment differs. Practice only where the venue permits, with supervision and no one in the launch path.',
     lessons: [
@@ -531,7 +532,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Hill Climbs',
     subtitle: 'Evaluate the slope, surface, and safe exit first',
     icon: 'trending-up',
-    color: '#B79CFF',
+    color: RACING_THEME.accent,
     overview:
       'A hill can hide the top, loose rocks, drop-offs, other riders, and a safe route down. A climb that is manageable in one direction or surface condition may not be safe later. Do not attempt unknown slopes or follow a rider whose path you cannot see.',
     lessons: [
@@ -558,7 +559,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Sand Riding',
     subtitle: 'Expect the surface to move and change your line',
     icon: 'water',
-    color: '#E8B86D',
+    color: RACING_THEME.accent,
     overview:
       'Sand can rut, shift, and increase rider effort quickly. Professional-rider footage from MXA, including Stefan Everts training material, is useful for observing relaxed movement, but deep sand technique is demanding. Start with a shallow, familiar section and direct coaching.',
     lessons: [
@@ -585,7 +586,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Mud & Wet Conditions',
     subtitle: 'Adapt to reduced and unpredictable traction',
     icon: 'rainy',
-    color: '#82B6FF',
+    color: RACING_THEME.accent,
     overview:
       'Mud changes grip, visibility, braking, and bike weight as it accumulates. MXA’s suspension feature shows that setup considerations are condition-specific, not a single magic adjustment. For many riders, the safest skill is deciding not to ride when conditions exceed their experience.',
     lessons: [
@@ -612,7 +613,7 @@ export const SKILL_CATEGORIES: SkillCategory[] = [
     title: 'Rocky & Uneven Terrain',
     subtitle: 'Spot loose obstacles and choose a manageable line',
     icon: 'triangle',
-    color: '#FF7A86',
+    color: RACING_THEME.danger,
     overview:
       'Rocks can deflect wheels, damage tires, and hide sharp edges or holes. Motocross and off-road motorcycles may have very different protection and tire setups. Learn on a permitted, easy route with instruction; do not assume a motocross track setup is suitable for rocky trails.',
     lessons: [

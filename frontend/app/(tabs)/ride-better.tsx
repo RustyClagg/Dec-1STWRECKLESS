@@ -16,6 +16,7 @@ import {
 import type { ImageSourcePropType } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Ellipse, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
 
 const SAFETY_SECTIONS = [
   {
@@ -521,7 +522,7 @@ function getSafetyBodyParts(tip: string): SafetyBodyPart[] {
 
 function SafetyCoverageFigure({ coveredParts }: { coveredParts: Set<SafetyBodyPart> }) {
   const bodyColor = (part: SafetyBodyPart) =>
-    coveredParts.has(part) ? '#F1F58A' : '#FF3B30';
+    coveredParts.has(part) ? RACING_THEME.accent : RACING_THEME.primary;
   const bikeColor = bodyColor('motorcycle');
 
   return (
@@ -532,26 +533,26 @@ function SafetyCoverageFigure({ coveredParts }: { coveredParts: Set<SafetyBodyPa
       accessibilityLabel="Motocross rider and motorcycle safety coverage diagram"
       accessibilityRole="image"
     >
-      <Rect x="0" y="0" width="460" height="250" rx="14" fill="#0B202A" />
-      <Path d="M20 218 H440" stroke="#51666F" strokeWidth="2" />
+      <Rect x="0" y="0" width="460" height="250" rx="14" fill={RACING_THEME.background} />
+      <Path d="M20 218 H440" stroke={RACING_THEME.border} strokeWidth="2" />
 
       <Path
         d="M85 88 Q76 69 83 48 Q87 27 108 25 Q130 27 133 47 L128 65 L116 74 L113 89 Z"
         fill={bodyColor('helmet')}
-        stroke="#17262D"
+        stroke={RACING_THEME.surface}
         strokeWidth="4"
       />
       <Path
         d="M115 48 Q134 44 143 53 L125 61 L113 59 Z"
         fill={bodyColor('eyes')}
-        stroke="#17262D"
+        stroke={RACING_THEME.surface}
         strokeWidth="3"
       />
       <Path d="M98 73 L119 73 L119 91 L98 91 Z" fill={bodyColor('neck')} />
       <Path
         d="M83 88 Q101 77 127 89 L145 130 L125 147 L76 137 L73 110 Z"
         fill={bodyColor('torso')}
-        stroke="#17262D"
+        stroke={RACING_THEME.surface}
         strokeWidth="4"
       />
       <Path
@@ -573,28 +574,28 @@ function SafetyCoverageFigure({ coveredParts }: { coveredParts: Set<SafetyBodyPa
       <Path
         d="M78 135 Q102 145 129 136 L135 157 L121 170 L84 166 L72 151 Z"
         fill={bodyColor('hips')}
-        stroke="#17262D"
+        stroke={RACING_THEME.surface}
         strokeWidth="4"
       />
       <Path
         d="M82 157 L77 185 L91 199 L109 177 L113 164"
         fill={bodyColor('legs')}
-        stroke="#17262D"
+        stroke={RACING_THEME.surface}
         strokeWidth="4"
       />
       <Path
         d="M119 160 L130 184 L118 201 L101 181"
         fill={bodyColor('legs')}
-        stroke="#17262D"
+        stroke={RACING_THEME.surface}
         strokeWidth="4"
       />
-      <Circle cx="91" cy="187" r="11" fill={bodyColor('knees')} stroke="#17262D" strokeWidth="3" />
-      <Circle cx="126" cy="185" r="11" fill={bodyColor('knees')} stroke="#17262D" strokeWidth="3" />
-      <Path d="M77 198 L99 199 L102 214 L69 214 Z" fill={bodyColor('feet')} stroke="#17262D" strokeWidth="3" />
-      <Path d="M110 199 L129 197 L145 211 L111 214 Z" fill={bodyColor('feet')} stroke="#17262D" strokeWidth="3" />
+      <Circle cx="91" cy="187" r="11" fill={bodyColor('knees')} stroke={RACING_THEME.surface} strokeWidth="3" />
+      <Circle cx="126" cy="185" r="11" fill={bodyColor('knees')} stroke={RACING_THEME.surface} strokeWidth="3" />
+      <Path d="M77 198 L99 199 L102 214 L69 214 Z" fill={bodyColor('feet')} stroke={RACING_THEME.surface} strokeWidth="3" />
+      <Path d="M110 199 L129 197 L145 211 L111 214 Z" fill={bodyColor('feet')} stroke={RACING_THEME.surface} strokeWidth="3" />
 
-      <Circle cx="290" cy="183" r="34" fill="#0B202A" stroke={bikeColor} strokeWidth="8" />
-      <Circle cx="398" cy="183" r="34" fill="#0B202A" stroke={bikeColor} strokeWidth="8" />
+      <Circle cx="290" cy="183" r="34" fill={RACING_THEME.background} stroke={bikeColor} strokeWidth="8" />
+      <Circle cx="398" cy="183" r="34" fill={RACING_THEME.background} stroke={bikeColor} strokeWidth="8" />
       <Circle cx="290" cy="183" r="5" fill={bikeColor} />
       <Circle cx="398" cy="183" r="5" fill={bikeColor} />
       <Path
@@ -607,20 +608,20 @@ function SafetyCoverageFigure({ coveredParts }: { coveredParts: Set<SafetyBodyPa
       <Path
         d="M320 129 Q333 113 357 123 L373 139 L346 151 L317 145 Z"
         fill={bikeColor}
-        stroke="#17262D"
+        stroke={RACING_THEME.surface}
         strokeWidth="4"
       />
-      <Path d="M308 125 L330 119 L317 111 L297 116 Z" fill="#87969C" />
-      <Path d="M358 124 L380 119 L389 126 L367 133 Z" fill="#87969C" />
-      <Path d="M380 132 L398 181" stroke="#87969C" strokeWidth="6" />
-      <Ellipse cx="337" cy="169" rx="18" ry="12" fill={bikeColor} stroke="#17262D" strokeWidth="3" />
-      <Path d="M383 125 L397 114 L411 116" fill="none" stroke="#87969C" strokeWidth="4" strokeLinecap="round" />
-      <Path d="M315 122 L307 105 L321 99" fill="none" stroke="#87969C" strokeWidth="4" strokeLinecap="round" />
-      <Line x1="315" y1="154" x2="351" y2="154" stroke="#17262D" strokeWidth="4" />
+      <Path d="M308 125 L330 119 L317 111 L297 116 Z" fill={RACING_THEME.textMuted} />
+      <Path d="M358 124 L380 119 L389 126 L367 133 Z" fill={RACING_THEME.textMuted} />
+      <Path d="M380 132 L398 181" stroke={RACING_THEME.textMuted} strokeWidth="6" />
+      <Ellipse cx="337" cy="169" rx="18" ry="12" fill={bikeColor} stroke={RACING_THEME.surface} strokeWidth="3" />
+      <Path d="M383 125 L397 114 L411 116" fill="none" stroke={RACING_THEME.textMuted} strokeWidth="4" strokeLinecap="round" />
+      <Path d="M315 122 L307 105 L321 99" fill="none" stroke={RACING_THEME.textMuted} strokeWidth="4" strokeLinecap="round" />
+      <Line x1="315" y1="154" x2="351" y2="154" stroke={RACING_THEME.surface} strokeWidth="4" />
       <SvgText
         x="108"
         y="238"
-        fill="#D9E4E8"
+        fill={RACING_THEME.textSecondary}
         fontSize="11"
         fontWeight="700"
         textAnchor="middle"
@@ -630,7 +631,7 @@ function SafetyCoverageFigure({ coveredParts }: { coveredParts: Set<SafetyBodyPa
       <SvgText
         x="344"
         y="238"
-        fill="#D9E4E8"
+        fill={RACING_THEME.textSecondary}
         fontSize="11"
         fontWeight="700"
         textAnchor="middle"
@@ -794,7 +795,7 @@ export default function RideBetterScreen() {
                       ]}
                     >
                       {isChecked && (
-                        <Ionicons name="checkmark" size={18} color="#071522" />
+                        <Ionicons name="checkmark" size={18} color={RACING_THEME.background} />
                       )}
                     </Pressable>
                     <View style={styles.tipCopy}>
@@ -816,7 +817,7 @@ export default function RideBetterScreen() {
                       }
                       style={styles.tipHelpButton}
                     >
-                      <Ionicons name="help" size={17} color="#071522" />
+                      <Ionicons name="help" size={17} color={RACING_THEME.background} />
                     </Pressable>
                   </View>
                 );
@@ -852,7 +853,7 @@ export default function RideBetterScreen() {
                   onPress={() => setTipReference(null)}
                   style={styles.tipReferenceClose}
                 >
-                  <Ionicons name="close" size={20} color="#FFFFFF" />
+                  <Ionicons name="close" size={20} color={RACING_THEME.text} />
                 </Pressable>
               </View>
               <ScrollView
@@ -929,7 +930,7 @@ export default function RideBetterScreen() {
                   </View>
                     ) : tipReference.isNeckBrace ? (
                       <View style={styles.neckBraceIllustration}>
-                        <Ionicons name="body" size={112} color="#FFFFFF" />
+                        <Ionicons name="body" size={112} color={RACING_THEME.text} />
                         <View style={styles.neckBraceRing} />
                         <Text style={styles.illustrationCaption}>
                           NECK BRACE + CHEST PROTECTOR
@@ -937,7 +938,7 @@ export default function RideBetterScreen() {
                       </View>
                     ) : (
                       <View style={styles.topicIllustration}>
-                        <Ionicons name={tipReference.icon} size={86} color="#F1F58A" />
+                        <Ionicons name={tipReference.icon} size={86} color={RACING_THEME.accent} />
                         <Text style={styles.illustrationCaption}>
                           {tipReference.visualLabel.toUpperCase()}
                         </Text>
@@ -965,7 +966,7 @@ export default function RideBetterScreen() {
                   }}
                   style={styles.tipReferenceLink}
                 >
-                  <Ionicons name="open-outline" size={17} color="#071522" />
+                  <Ionicons name="open-outline" size={17} color={RACING_THEME.background} />
                   <Text style={styles.tipReferenceLinkText}>Open helpful reference</Text>
                 </Pressable>
               </ScrollView>
@@ -1093,7 +1094,7 @@ export default function RideBetterScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#071522',
+    backgroundColor: RACING_THEME.background,
   },
   background: {
     flex: 1,
@@ -1118,14 +1119,15 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   eyebrow: {
-    color: '#D8DB5A',
+    color: RACING_THEME.accent,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1.8,
   },
   pageTitle: {
     marginTop: 2,
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 28,
     fontWeight: '900',
   },
@@ -1133,9 +1135,9 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#66858D',
+    borderColor: RACING_THEME.border,
     borderRadius: 16,
-    backgroundColor: '#102934',
+    backgroundColor: RACING_THEME.surface,
   },
   coverageHeading: {
     flexDirection: 'row',
@@ -1144,12 +1146,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   coverageTitle: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 17,
     fontWeight: '900',
   },
   coverageCount: {
-    color: '#F1F58A',
+    color: RACING_THEME.accent,
     fontSize: 15,
     fontWeight: '900',
   },
@@ -1165,14 +1168,14 @@ const styles = StyleSheet.create({
     borderRadius: 7,
   },
   coverageLegendYellow: {
-    backgroundColor: '#F1F58A',
+    backgroundColor: RACING_THEME.accent,
   },
   coverageLegendRed: {
-    backgroundColor: '#FF3B30',
+    backgroundColor: RACING_THEME.primary,
   },
   coverageLegendText: {
     flex: 1,
-    color: '#D5E4E8',
+    color: RACING_THEME.textSecondary,
     fontSize: 12,
     lineHeight: 17,
   },
@@ -1180,13 +1183,14 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#66858D',
+    borderColor: RACING_THEME.border,
     borderRadius: 16,
-    backgroundColor: '#102934',
+    backgroundColor: RACING_THEME.surface,
   },
   sectionTitle: {
     marginBottom: 12,
-    color: '#F1F58A',
+    color: RACING_THEME.accent,
+    fontFamily: RACING_FONT.display,
     fontSize: 18,
     fontWeight: '900',
   },
@@ -1203,9 +1207,9 @@ const styles = StyleSheet.create({
     marginHorizontal: -4,
     marginBottom: 12,
     borderWidth: 2,
-    borderColor: '#F1F58A',
+    borderColor: RACING_THEME.accent,
     borderRadius: 12,
-    backgroundColor: '#1A3A40',
+    backgroundColor: RACING_THEME.surface,
   },
   tipNumber: {
     width: 26,
@@ -1213,16 +1217,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 13,
-    backgroundColor: '#D8DB5A',
+    backgroundColor: RACING_THEME.accent,
   },
   criticalTipNumber: {
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: '#F1F58A',
+    backgroundColor: RACING_THEME.accent,
   },
   tipNumberText: {
-    color: '#071522',
+    color: RACING_THEME.text,
     fontSize: 11,
     fontWeight: '900',
   },
@@ -1232,17 +1236,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#C4D5DA',
+    borderColor: RACING_THEME.textSecondary,
     borderRadius: 7,
-    backgroundColor: '#071522',
+    backgroundColor: RACING_THEME.background,
   },
   tipCheckboxChecked: {
-    borderColor: '#F1F58A',
-    backgroundColor: '#F1F58A',
+    borderColor: RACING_THEME.accent,
+    backgroundColor: RACING_THEME.accent,
   },
   checkedTipRow: {
     borderRadius: 10,
-    backgroundColor: 'rgba(241, 245, 138, 0.08)',
+    backgroundColor: RACING_THEME.primarySoft,
   },
   tipCopy: {
     flex: 1,
@@ -1254,22 +1258,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 2,
     borderRadius: 16,
-    backgroundColor: '#F1F58A',
+    backgroundColor: RACING_THEME.accent,
   },
   criticalLabel: {
     marginBottom: 4,
-    color: '#FFF9A8',
+    color: RACING_THEME.accent,
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 1,
   },
   tipText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 13,
     lineHeight: 20,
   },
   criticalTipText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 14,
     lineHeight: 21,
     fontWeight: '800',
@@ -1287,9 +1291,9 @@ const styles = StyleSheet.create({
     maxHeight: '82%',
     padding: 14,
     borderWidth: 2,
-    borderColor: '#F1F58A',
+    borderColor: RACING_THEME.accent,
     borderRadius: 18,
-    backgroundColor: '#102934',
+    backgroundColor: RACING_THEME.surface,
   },
   tipReferenceScroll: {
     flexShrink: 1,
@@ -1305,7 +1309,8 @@ const styles = StyleSheet.create({
   },
   tipReferenceTitle: {
     flex: 1,
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 17,
     fontWeight: '900',
   },
@@ -1322,14 +1327,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 12,
-    backgroundColor: '#071522',
+    backgroundColor: RACING_THEME.background,
   },
   tipReferencePhoto: {
     width: '100%',
     height: 190,
     marginTop: 6,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: RACING_THEME.text,
   },
   photoCreditLink: {
     alignSelf: 'flex-start',
@@ -1337,7 +1342,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   photoCreditText: {
-    color: '#D5E4E8',
+    color: RACING_THEME.textSecondary,
     fontSize: 10,
     lineHeight: 14,
     textDecorationLine: 'underline',
@@ -1349,12 +1354,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 12,
     borderWidth: 3,
-    borderColor: '#FFFFFF',
+    borderColor: RACING_THEME.text,
     borderRadius: 9,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: RACING_THEME.text,
   },
   certificationDot: {
-    color: '#000000',
+    color: RACING_THEME.text,
     fontSize: 30,
     lineHeight: 32,
     fontWeight: '900',
@@ -1371,14 +1376,14 @@ const styles = StyleSheet.create({
     borderRadius: 30,
   },
   certificationCopy: {
-    color: '#000000',
+    color: RACING_THEME.text,
     fontSize: 12,
     fontWeight: '900',
     letterSpacing: 1,
   },
   certificationCaption: {
     marginTop: 6,
-    color: '#333333',
+    color: RACING_THEME.textMuted,
     fontSize: 8,
     fontWeight: '800',
     textAlign: 'center',
@@ -1395,7 +1400,7 @@ const styles = StyleSheet.create({
     width: 58,
     height: 28,
     borderWidth: 5,
-    borderColor: '#F1F58A',
+    borderColor: RACING_THEME.accent,
     borderRadius: 20,
   },
   topicIllustration: {
@@ -1405,7 +1410,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   illustrationCaption: {
-    color: '#F1F58A',
+    color: RACING_THEME.accent,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1,
@@ -1413,13 +1418,13 @@ const styles = StyleSheet.create({
   },
   tipReferenceDetail: {
     marginTop: 12,
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 14,
     lineHeight: 21,
   },
   tipReferenceDisclaimer: {
     marginTop: 8,
-    color: '#C4D5DA',
+    color: RACING_THEME.textSecondary,
     fontSize: 11,
     lineHeight: 16,
   },
@@ -1431,10 +1436,11 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 12,
     borderRadius: 12,
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
   },
   tipReferenceLinkText: {
-    color: '#071522',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 14,
     fontWeight: '900',
   },
@@ -1445,19 +1451,19 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     paddingHorizontal: 16,
     borderWidth: 2,
-    borderColor: '#F1F58A',
+    borderColor: RACING_THEME.accent,
     borderRadius: 14,
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
   },
   quizButtonText: {
-    color: '#071522',
+    color: RACING_THEME.text,
     fontSize: 16,
     fontWeight: '900',
     textAlign: 'center',
   },
   quizModal: {
     flex: 1,
-    backgroundColor: '#071522',
+    backgroundColor: RACING_THEME.background,
   },
   quizHeader: {
     minHeight: 64,
@@ -1466,7 +1472,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#66858D',
+    borderBottomColor: RACING_THEME.border,
   },
   quizCloseButton: {
     minWidth: 54,
@@ -1475,18 +1481,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   quizCloseText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 14,
     fontWeight: '800',
   },
   quizHeaderTitle: {
-    color: '#F1F58A',
+    color: RACING_THEME.accent,
+    fontFamily: RACING_FONT.display,
     fontSize: 17,
     fontWeight: '900',
   },
   quizProgress: {
     minWidth: 54,
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 14,
     fontWeight: '900',
     textAlign: 'right',
@@ -1496,7 +1503,7 @@ const styles = StyleSheet.create({
     paddingBottom: 36,
   },
   quizQuestionNumber: {
-    color: '#F1F58A',
+    color: RACING_THEME.accent,
     fontSize: 12,
     fontWeight: '900',
     letterSpacing: 1,
@@ -1504,7 +1511,7 @@ const styles = StyleSheet.create({
   quizQuestion: {
     marginTop: 8,
     marginBottom: 18,
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 21,
     lineHeight: 29,
     fontWeight: '900',
@@ -1517,33 +1524,33 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     paddingHorizontal: 14,
     borderWidth: 2,
-    borderColor: '#66858D',
+    borderColor: RACING_THEME.border,
     borderRadius: 12,
-    backgroundColor: '#102934',
+    backgroundColor: RACING_THEME.surface,
   },
   quizAnswerSelected: {
-    borderColor: '#F1F58A',
-    backgroundColor: '#1A3A40',
+    borderColor: RACING_THEME.accent,
+    backgroundColor: RACING_THEME.surface,
   },
   quizAnswerDot: {
     width: 18,
     height: 18,
     borderWidth: 2,
-    borderColor: '#FFFFFF',
+    borderColor: RACING_THEME.text,
     borderRadius: 9,
   },
   quizAnswerDotSelected: {
     borderWidth: 5,
-    borderColor: '#F1F58A',
+    borderColor: RACING_THEME.accent,
   },
   quizAnswerText: {
     flex: 1,
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 15,
     lineHeight: 20,
   },
   quizAnswerTextSelected: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontWeight: '900',
   },
   quizNavigation: {
@@ -1558,14 +1565,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#D8DB5A',
+    borderColor: RACING_THEME.accent,
     borderRadius: 12,
   },
   quizNavButtonDisabled: {
     opacity: 0.35,
   },
   quizNavText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 15,
     fontWeight: '900',
   },
@@ -1575,10 +1582,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 12,
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
   },
   quizSubmitText: {
-    color: '#071522',
+    color: RACING_THEME.text,
     fontSize: 15,
     fontWeight: '900',
   },
@@ -1589,24 +1596,26 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   quizPassTitle: {
-    color: '#F1F58A',
+    color: RACING_THEME.accent,
+    fontFamily: RACING_FONT.display,
     fontSize: 28,
     fontWeight: '900',
   },
   quizFailTitle: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 28,
     fontWeight: '900',
   },
   quizScore: {
     marginTop: 10,
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 20,
     fontWeight: '900',
   },
   quizResultText: {
     marginTop: 14,
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 15,
     lineHeight: 22,
     textAlign: 'center',
@@ -1618,10 +1627,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 24,
     borderRadius: 12,
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
   },
   quizActionText: {
-    color: '#071522',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 16,
     fontWeight: '900',
   },

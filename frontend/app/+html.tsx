@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { ScrollViewStyleReset } from "expo-router/html";
 import type { PropsWithChildren } from "react";
+import { RACING_THEME } from "@/lib/appTheme";
 
 export default function Root({ children }: PropsWithChildren) {
   return (
@@ -35,7 +36,7 @@ export default function Root({ children }: PropsWithChildren) {
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
-          backgroundColor: "#081116",
+          backgroundColor: RACING_THEME.background,
         }}
       >
         {children}

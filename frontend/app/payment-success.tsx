@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useSubscription } from './_layout';
 import { BACKEND_URL, isPaywallEnabled } from '@/lib/appSupport';
+import { RACING_THEME } from '@/lib/appTheme';
 
 export default function PaymentSuccessScreen() {
   const { session_id } = useLocalSearchParams();
@@ -95,7 +96,7 @@ export default function PaymentSuccessScreen() {
       >
         {status === 'loading' && (
           <>
-            <ActivityIndicator size="large" color="#A6D608" />
+            <ActivityIndicator size="large" color={RACING_THEME.primary} />
             <Text style={styles.message}>{message}</Text>
           </>
         )}
@@ -103,7 +104,7 @@ export default function PaymentSuccessScreen() {
         {status === 'success' && (
           <>
             <View style={styles.iconContainer}>
-              <Ionicons name="checkmark-circle" size={80} color="#8BD6A7" />
+              <Ionicons name="checkmark-circle" size={80} color={RACING_THEME.positive} />
             </View>
             <Text style={styles.title}>Thank You!</Text>
             <Text style={styles.message}>{message}</Text>
@@ -114,7 +115,7 @@ export default function PaymentSuccessScreen() {
         {status === 'error' && (
           <>
             <View style={styles.iconContainer}>
-              <Ionicons name="close-circle" size={80} color="#FF7A86" />
+              <Ionicons name="close-circle" size={80} color={RACING_THEME.danger} />
             </View>
             <Text style={styles.title}>Payment Issue</Text>
             <Text style={styles.message}>{message}</Text>
@@ -134,7 +135,7 @@ export default function PaymentSuccessScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#081116',
+    backgroundColor: RACING_THEME.background,
   },
   content: {
     flexGrow: 1,
@@ -148,25 +149,25 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     marginBottom: 16,
     textAlign: 'center',
   },
   message: {
     fontSize: 16,
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     textAlign: 'center',
     marginTop: 16,
     lineHeight: 24,
   },
   redirect: {
     fontSize: 14,
-    color: '#A6D608',
+    color: RACING_THEME.primary,
     marginTop: 24,
   },
   retryLink: {
     fontSize: 16,
-    color: '#A6D608',
+    color: RACING_THEME.primary,
     marginTop: 24,
     textDecorationLine: 'underline',
   },

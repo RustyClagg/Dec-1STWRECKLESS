@@ -7,13 +7,13 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  Dimensions,
   RefreshControl,
   Share,
   TextInput,
   Modal,
   Image,
 } from 'react-native';
+import type { ViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -30,13 +30,15 @@ import {
   RiderProfileData,
 } from '@/lib/appSupport';
 import { useBeginnerGuide } from '@/lib/BeginnerGuideContext';
+import { APP_CANVAS_WIDTH } from '@/lib/appCanvas';
+import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
 
-const { width } = Dimensions.get('window');
+const width = APP_CANVAS_WIDTH;
 
 export default function SavedScreen() {
   const router = useRouter();
   const { reportGuideTarget } = useBeginnerGuide();
-  const savedListGuideTargetRef = useRef<View>(null);
+  const savedListGuideTargetRef = useRef<ViewInstance>(null);
   const reportSavedListGuideTarget = useCallback(() => {
     requestAnimationFrame(() => {
       savedListGuideTargetRef.current?.measureInWindow((x, y, width, height) => {
@@ -332,7 +334,7 @@ export default function SavedScreen() {
             <Text style={styles.cardTitle}>{calc.name}</Text>
             {calc.is_shared && (
               <View style={styles.sharedBadge}>
-                <Ionicons name="share-social" size={12} color="#F5FAF8" />
+                <Ionicons name="share-social" size={12} color={RACING_THEME.text} />
                 <Text style={styles.sharedBadgeText}>{calc.share_code}</Text>
               </View>
             )}
@@ -346,26 +348,26 @@ export default function SavedScreen() {
 
         <View style={styles.cardStats}>
           <View style={styles.statItem}>
-            <Ionicons name="speedometer" size={16} color="#A6D608" />
+            <Ionicons name="speedometer" size={16} color={RACING_THEME.primary} />
             <Text style={styles.statText}>
               {isMetric ? calc.calculation.required_speed_kph : calc.calculation.required_speed_mph} {isMetric ? 'km/h' : 'mph'}
             </Text>
           </View>
           <View style={styles.statItem}>
-            <Ionicons name="resize" size={16} color="#D7DEE5" />
+            <Ionicons name="resize" size={16} color={RACING_THEME.textSecondary} />
             <Text style={styles.statText}>
               {calc.calculation.input_data.gap_distance} {isMetric ? 'm' : 'ft'}
             </Text>
           </View>
           <View style={styles.statItem}>
-            <Ionicons name="trending-up" size={16} color="#A6D608" />
+            <Ionicons name="trending-up" size={16} color={RACING_THEME.primary} />
             <Text style={styles.statText}>{calc.calculation.input_data.ramp_angle}°</Text>
           </View>
         </View>
 
         {calc.location && (
           <View style={styles.locationRow}>
-            <Ionicons name="location" size={14} color="#C2D0CE" />
+            <Ionicons name="location" size={14} color={RACING_THEME.textSecondary} />
             <Text style={styles.locationText}>
               {calc.location.address || `${calc.location.latitude.toFixed(4)}, ${calc.location.longitude.toFixed(4)}`}
             </Text>
@@ -377,22 +379,22 @@ export default function SavedScreen() {
             style={styles.cardActionButton}
             onPress={() => setSelectedCalc(calc)}
           >
-            <Ionicons name="eye" size={18} color="#D7DEE5" />
+            <Ionicons name="eye" size={18} color={RACING_THEME.textSecondary} />
             <Text style={styles.cardActionText}>View</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.cardActionButton}
             onPress={() => handleShare(calc)}
           >
-            <Ionicons name="share-social" size={18} color="#2E9C61" />
-            <Text style={[styles.cardActionText, { color: '#2E9C61' }]}>Share</Text>
+            <Ionicons name="share-social" size={18} color={RACING_THEME.primary} />
+            <Text style={[styles.cardActionText, { color: RACING_THEME.primary }]}>Share</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.cardActionButton}
             onPress={() => handleDelete(calc.id, calc.name)}
           >
-            <Ionicons name="trash" size={18} color="#FF7A86" />
-            <Text style={[styles.cardActionText, { color: '#FF7A86' }]}>Delete</Text>
+            <Ionicons name="trash" size={18} color={RACING_THEME.danger} />
+            <Text style={[styles.cardActionText, { color: RACING_THEME.danger }]}>Delete</Text>
           </TouchableOpacity>
           {calc.location &&
             Number.isFinite(calc.location.latitude) &&
@@ -405,7 +407,7 @@ export default function SavedScreen() {
                 style={styles.cardActionButton}
                 onPress={() => openSavedJumpOnMap(calc)}
               >
-                <Ionicons name="map" size={18} color="#D7DEE5" />
+                <Ionicons name="map" size={18} color={RACING_THEME.textSecondary} />
                 <Text style={styles.cardActionText}>Map</Text>
               </TouchableOpacity>
             )}
@@ -436,7 +438,7 @@ export default function SavedScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{selectedCalc.name}</Text>
               <TouchableOpacity onPress={() => setSelectedCalc(null)}>
-                <Ionicons name="close" size={24} color="#FFFFFF" />
+                <Ionicons name="close" size={24} color={RACING_THEME.text} />
               </TouchableOpacity>
             </View>
 
@@ -454,7 +456,7 @@ export default function SavedScreen() {
               </View>
 
               <View style={styles.safetyCard}>
-                <Ionicons name="shield-checkmark" size={20} color="#E8B86D" />
+                <Ionicons name="shield-checkmark" size={20} color={RACING_THEME.accent} />
                 <View style={{ marginLeft: 12 }}>
                   <Text style={styles.safetyLabel}>Safe Speed (+15%)</Text>
                   <Text style={styles.safetyValue}>
@@ -491,7 +493,7 @@ export default function SavedScreen() {
                 <View style={styles.locationSection}>
                   <Text style={styles.detailsTitle}>Location</Text>
                   <View style={styles.locationDetail}>
-                    <Ionicons name="location" size={18} color="#A6D608" />
+                    <Ionicons name="location" size={18} color={RACING_THEME.primary} />
                     <Text style={styles.locationDetailText}>
                       {selectedCalc.location.address || `${selectedCalc.location.latitude.toFixed(6)}, ${selectedCalc.location.longitude.toFixed(6)}`}
                     </Text>
@@ -502,7 +504,7 @@ export default function SavedScreen() {
                       onPress={() => openSavedJumpOnMap(selectedCalc)}
                       style={styles.viewOnMapButton}
                     >
-                      <Ionicons name="map" size={18} color="#000000" />
+                      <Ionicons name="map" size={18} color={RACING_THEME.text} />
                       <Text style={styles.viewOnMapButtonText}>View on satellite map</Text>
                     </TouchableOpacity>
                   )}
@@ -520,7 +522,7 @@ export default function SavedScreen() {
                   <View style={styles.shareCodeBox}>
                     <Text style={styles.shareCodeText}>{selectedCalc.share_code}</Text>
                     <TouchableOpacity onPress={() => shareCode(selectedCalc)}>
-                      <Ionicons name="copy" size={20} color="#A6D608" />
+                      <Ionicons name="copy" size={20} color={RACING_THEME.primary} />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -555,7 +557,7 @@ export default function SavedScreen() {
               accessibilityRole="button"
               accessibilityLabel={showSearch ? 'Close jump search' : 'Search saved calculations'}
             >
-              <Ionicons name={showSearch ? 'close' : 'search'} size={19} color="#07111E" />
+              <Ionicons name={showSearch ? 'close' : 'search'} size={19} color={RACING_THEME.text} />
               <Text style={styles.lookupButtonText}>Lookup</Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -564,26 +566,26 @@ export default function SavedScreen() {
               accessibilityRole="button"
               accessibilityLabel="Look up a shared calculation by code"
             >
-              <Ionicons name="qr-code-outline" size={20} color="#D7DEE5" />
+              <Ionicons name="qr-code-outline" size={20} color={RACING_THEME.textSecondary} />
             </TouchableOpacity>
           </View>
         </View>
         {showSearch && (
           <View style={styles.searchField}>
-            <Ionicons name="search" size={18} color="#A6D608" />
+            <Ionicons name="search" size={18} color={RACING_THEME.primary} />
             <TextInput
               style={styles.searchInput}
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="Filter saved jump math"
-              placeholderTextColor="#7E8995"
+              placeholderTextColor={RACING_THEME.border}
               autoFocus
               returnKeyType="search"
               accessibilityLabel="Filter saved calculations"
             />
             {!!searchQuery && (
               <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityLabel="Clear search">
-                <Ionicons name="close-circle" size={18} color="#7E8995" />
+                <Ionicons name="close-circle" size={18} color={RACING_THEME.border} />
               </TouchableOpacity>
             )}
           </View>
@@ -597,26 +599,26 @@ export default function SavedScreen() {
               <Text style={styles.statsEyebrow}>ACTIVE BIKE // PERFORMANCE</Text>
               <Text style={styles.statsTitle}>{activeProfile.motorcycle.brand} {activeProfile.motorcycle.model}</Text>
             </View>
-            <Ionicons name="podium-outline" size={21} color="#A6D608" />
+            <Ionicons name="podium-outline" size={21} color={RACING_THEME.primary} />
           </View>
           <View style={styles.metricsRow}>
             <View style={styles.metricCard}>
               <View style={styles.metricLabelRow}>
-                <Ionicons name="flash" size={14} color="#A6D608" />
+                <Ionicons name="flash" size={14} color={RACING_THEME.primary} />
                 <Text style={styles.metricLabel}>TOP SPEED</Text>
               </View>
               <Text style={styles.metricValue}>{jumpStats.topSpeed ? jumpStats.topSpeed.toFixed(1) : '—'}<Text style={styles.metricUnit}> mph</Text></Text>
             </View>
             <View style={styles.metricCard}>
               <View style={styles.metricLabelRow}>
-                <Ionicons name="trending-up" size={14} color="#A6D608" />
+                <Ionicons name="trending-up" size={14} color={RACING_THEME.primary} />
                 <Text style={styles.metricLabel}>HIGHEST JUMP</Text>
               </View>
               <Text style={styles.metricValue}>{jumpStats.highestJump ? jumpStats.highestJump.toFixed(1) : '—'}<Text style={styles.metricUnit}> ft</Text></Text>
             </View>
             <View style={styles.metricCard}>
               <View style={styles.metricLabelRow}>
-                <Ionicons name="resize" size={14} color="#A6D608" />
+                <Ionicons name="resize" size={14} color={RACING_THEME.primary} />
                 <Text style={styles.metricLabel}>FARTHEST GAP</Text>
               </View>
               <Text style={styles.metricValue}>{jumpStats.farthestGap ? jumpStats.farthestGap.toFixed(1) : '—'}<Text style={styles.metricUnit}> ft</Text></Text>
@@ -624,12 +626,12 @@ export default function SavedScreen() {
           </View>
           <View style={styles.outcomesRow}>
             <View style={[styles.outcomeMetric, styles.completedMetric]}>
-              <Ionicons name="checkmark-circle" size={17} color="#2E9C61" />
+              <Ionicons name="checkmark-circle" size={17} color={RACING_THEME.primary} />
               <Text style={styles.outcomeValue}>{jumpStats.completed}</Text>
               <Text style={styles.outcomeLabel}>COMPLETED</Text>
             </View>
             <View style={[styles.outcomeMetric, styles.wreckMetric]}>
-              <Ionicons name="warning" size={17} color="#E02020" />
+              <Ionicons name="warning" size={17} color={RACING_THEME.primary} />
               <Text style={styles.outcomeValue}>{jumpStats.wrecks}</Text>
               <Text style={styles.outcomeLabel}>WRECKS</Text>
             </View>
@@ -648,13 +650,13 @@ export default function SavedScreen() {
       </View>
       {isLoading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#A6D608" />
+          <ActivityIndicator size="large" color={RACING_THEME.primary} />
           <Text style={styles.loadingText}>Loading calculations...</Text>
         </View>
       ) : calculations.length === 0 ? (
         <View style={styles.emptyContainer}>
           <View style={styles.emptyIconFrame}>
-            <Ionicons name="bookmark-outline" size={36} color="#A6D608" />
+            <Ionicons name="bookmark-outline" size={36} color={RACING_THEME.primary} />
           </View>
           <Text style={styles.emptySubtext}>
             No saved calculations — Calculate a jump and save it to see it here
@@ -662,7 +664,7 @@ export default function SavedScreen() {
         </View>
       ) : filteredCalculations.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <Ionicons name="search-outline" size={38} color="#7E8995" />
+          <Ionicons name="search-outline" size={38} color={RACING_THEME.border} />
           <Text style={styles.emptyText}>No matching calculations</Text>
           <Text style={styles.emptySubtext}>Try a different name, distance, angle, or speed.</Text>
         </View>
@@ -674,7 +676,7 @@ export default function SavedScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor="#A6D608"
+              tintColor={RACING_THEME.primary}
             />
           }
         >
@@ -693,9 +695,9 @@ export default function SavedScreen() {
           accessibilityRole="button"
           accessibilityLabel="Log a jump for the active bike"
         >
-          <Ionicons name="add-circle-outline" size={21} color="#07111E" />
+          <Ionicons name="add-circle-outline" size={21} color={RACING_THEME.text} />
           <Text style={styles.logJumpButtonText}>Log a Jump for This Bike</Text>
-          <Ionicons name="arrow-forward" size={18} color="#07111E" />
+          <Ionicons name="arrow-forward" size={18} color={RACING_THEME.text} />
         </TouchableOpacity>
       </View>
 
@@ -711,7 +713,7 @@ export default function SavedScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Lookup Share Code</Text>
               <TouchableOpacity onPress={() => setShowLookupModal(false)}>
-                <Ionicons name="close" size={24} color="#F5FAF8" />
+                <Ionicons name="close" size={24} color={RACING_THEME.text} />
               </TouchableOpacity>
             </View>
 
@@ -722,7 +724,7 @@ export default function SavedScreen() {
                 value={lookupCode}
                 onChangeText={setLookupCode}
                 placeholder="e.g., ABC12345"
-                placeholderTextColor="#9AADB0"
+                placeholderTextColor={RACING_THEME.textMuted}
                 autoCapitalize="characters"
                 maxLength={8}
               />
@@ -732,10 +734,10 @@ export default function SavedScreen() {
                 disabled={isLookingUp}
               >
                 {isLookingUp ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={RACING_THEME.text} />
                 ) : (
                   <>
-                    <Ionicons name="search" size={20} color="#07111E" />
+                    <Ionicons name="search" size={20} color={RACING_THEME.text} />
                     <Text style={styles.lookupSubmitText}>Find Calculation</Text>
                   </>
                 )}
@@ -754,15 +756,15 @@ export default function SavedScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#071522',
+    backgroundColor: RACING_THEME.background,
   },
   header: {
     paddingHorizontal: 18,
     paddingTop: 8,
     paddingBottom: 8,
-    backgroundColor: '#101E2C',
+    backgroundColor: RACING_THEME.surface,
     borderBottomWidth: 2,
-    borderBottomColor: '#31566A',
+    borderBottomColor: RACING_THEME.border,
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -775,7 +777,7 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   headerEyebrow: {
-    color: '#A6D608',
+    color: RACING_THEME.primary,
     fontSize: 9,
     fontWeight: '900',
     letterSpacing: 2,
@@ -784,7 +786,8 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 22,
     fontWeight: '900',
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     letterSpacing: 0.3,
   },
   headerActions: {
@@ -796,19 +799,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
     paddingHorizontal: 11,
     paddingVertical: 9,
     borderRadius: 5,
     borderBottomWidth: 2,
-    borderBottomColor: '#55741B',
+    borderBottomColor: '#690B17',
   },
   lookupButtonActive: {
-    backgroundColor: '#303841',
+    backgroundColor: RACING_THEME.surfaceRaised,
     borderBottomColor: '#66717C',
   },
   lookupButtonText: {
-    color: '#07111E',
+    color: RACING_THEME.text,
     fontWeight: '800',
     fontSize: 12,
   },
@@ -818,9 +821,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 5,
-    backgroundColor: '#303841',
+    backgroundColor: RACING_THEME.surfaceRaised,
     borderWidth: 1,
-    borderColor: '#505A64',
+    borderColor: RACING_THEME.border,
   },
   searchField: {
     flexDirection: 'row',
@@ -829,14 +832,14 @@ const styles = StyleSheet.create({
     height: 44,
     marginTop: 12,
     paddingHorizontal: 12,
-    backgroundColor: '#101419',
+    backgroundColor: RACING_THEME.background,
     borderWidth: 1,
-    borderColor: '#A6D608',
+    borderColor: RACING_THEME.primary,
     borderRadius: 5,
   },
   searchInput: {
     flex: 1,
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 14,
     paddingVertical: 0,
   },
@@ -844,11 +847,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 13,
     padding: 12,
-    backgroundColor: '#20262D',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 7,
     borderWidth: 1,
-    borderColor: '#424A53',
-    borderTopColor: '#858D94',
+    borderColor: RACING_THEME.border,
+    borderTopColor: RACING_THEME.border,
   },
   statsHeading: {
     flexDirection: 'row',
@@ -857,16 +860,17 @@ const styles = StyleSheet.create({
     paddingBottom: 9,
     marginBottom: 9,
     borderBottomWidth: 1,
-    borderBottomColor: '#3A424B',
+    borderBottomColor: RACING_THEME.borderSubtle,
   },
   statsEyebrow: {
-    color: '#A6D608',
+    color: RACING_THEME.primary,
     fontSize: 8,
     fontWeight: '900',
     letterSpacing: 1.5,
   },
   statsTitle: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 15,
     fontWeight: '800',
     marginTop: 2,
@@ -879,10 +883,10 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     padding: 8,
-    backgroundColor: '#171C22',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 4,
     borderLeftWidth: 2,
-    borderLeftColor: '#A6D608',
+    borderLeftColor: RACING_THEME.primary,
   },
   metricLabelRow: {
     flexDirection: 'row',
@@ -892,19 +896,19 @@ const styles = StyleSheet.create({
   },
   metricLabel: {
     flexShrink: 1,
-    color: '#AEB6BE',
+    color: RACING_THEME.textSecondary,
     fontSize: 7,
     fontWeight: '900',
     letterSpacing: 0.4,
   },
   metricValue: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 15,
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
   },
   metricUnit: {
-    color: '#AEB6BE',
+    color: RACING_THEME.textSecondary,
     fontSize: 9,
     fontWeight: '600',
   },
@@ -920,24 +924,24 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 9,
     paddingVertical: 8,
-    backgroundColor: '#171C22',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 4,
   },
   completedMetric: {
     borderLeftWidth: 2,
-    borderLeftColor: '#2E9C61',
+    borderLeftColor: RACING_THEME.primary,
   },
   wreckMetric: {
     borderLeftWidth: 2,
-    borderLeftColor: '#E02020',
+    borderLeftColor: RACING_THEME.primary,
   },
   outcomeValue: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 14,
     fontWeight: '900',
   },
   outcomeLabel: {
-    color: '#AEB6BE',
+    color: RACING_THEME.textSecondary,
     fontSize: 8,
     fontWeight: '900',
     letterSpacing: 0.6,
@@ -951,18 +955,19 @@ const styles = StyleSheet.create({
     marginBottom: 7,
     paddingBottom: 7,
     borderBottomWidth: 1,
-    borderBottomColor: '#3B444D',
+    borderBottomColor: RACING_THEME.border,
     borderLeftWidth: 3,
-    borderLeftColor: '#A6D608',
+    borderLeftColor: RACING_THEME.primary,
     paddingLeft: 9,
   },
   listTitle: {
-    color: '#F4F6F8',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 14,
     fontWeight: '800',
   },
   listCount: {
-    color: '#9BA5AF',
+    color: RACING_THEME.textMuted,
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1,
@@ -971,9 +976,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 9,
     paddingBottom: 10,
-    backgroundColor: '#1C2229',
+    backgroundColor: RACING_THEME.surfaceRaised,
     borderTopWidth: 1,
-    borderTopColor: '#3B444D',
+    borderTopColor: RACING_THEME.border,
   },
   logJumpButton: {
     minHeight: 50,
@@ -982,13 +987,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 9,
     paddingHorizontal: 14,
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
     borderRadius: 5,
     borderBottomWidth: 3,
-    borderBottomColor: '#55741B',
+    borderBottomColor: '#690B17',
   },
   logJumpButtonText: {
-    color: '#07111E',
+    color: RACING_THEME.text,
     fontSize: 14,
     fontWeight: '900',
     letterSpacing: 0.5,
@@ -999,7 +1004,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    color: '#B8C0C8',
+    color: RACING_THEME.textSecondary,
     marginTop: 12,
   },
   emptyContainer: {
@@ -1015,20 +1020,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 7,
-    backgroundColor: '#252B32',
+    backgroundColor: RACING_THEME.surfaceRaised,
     borderWidth: 1,
-    borderColor: '#4C555F',
+    borderColor: RACING_THEME.border,
     borderRadius: 5,
   },
   emptyText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 17,
     marginTop: 9,
     fontWeight: '800',
     textAlign: 'center',
   },
   emptySubtext: {
-    color: '#AEB6BE',
+    color: RACING_THEME.textSecondary,
     fontSize: 13,
     marginTop: 8,
     textAlign: 'center',
@@ -1043,11 +1048,11 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
   },
   card: {
-    backgroundColor: '#20262D',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#424A53',
-    borderTopColor: '#858D94',
+    borderColor: RACING_THEME.border,
+    borderTopColor: RACING_THEME.border,
     padding: 14,
     marginBottom: 11,
   },
@@ -1063,13 +1068,14 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 18,
+    fontFamily: RACING_FONT.display,
     fontWeight: '900',
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
   },
   sharedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#267A58',
+    backgroundColor: RACING_THEME.primary,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
@@ -1078,16 +1084,16 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   sharedBadgeText: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 11,
     fontWeight: '600',
   },
   cardDate: {
-    color: '#AEB6BE',
+    color: RACING_THEME.textSecondary,
     fontSize: 12,
   },
   cardDescription: {
-    color: '#B8C0C8',
+    color: RACING_THEME.textSecondary,
     fontSize: 14,
     marginBottom: 12,
   },
@@ -1102,7 +1108,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   statText: {
-    color: '#F4F6F8',
+    color: RACING_THEME.text,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -1113,14 +1119,14 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   locationText: {
-    color: '#B8C0C8',
+    color: RACING_THEME.textSecondary,
     fontSize: 12,
     flex: 1,
   },
   cardActions: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    borderTopColor: '#48515B',
+    borderTopColor: RACING_THEME.border,
     paddingTop: 12,
     marginTop: 4,
   },
@@ -1133,7 +1139,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   cardActionText: {
-    color: '#D7DEE5',
+    color: RACING_THEME.textSecondary,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -1144,12 +1150,12 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#20262D',
+    backgroundColor: RACING_THEME.surface,
     borderTopLeftRadius: 10,
     borderTopRightRadius: 10,
     maxHeight: '85%',
     borderTopWidth: 2,
-    borderTopColor: '#A6D608',
+    borderTopColor: RACING_THEME.primary,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1157,38 +1163,39 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#48515B',
+    borderBottomColor: RACING_THEME.border,
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
   },
   modalBody: {
     padding: 20,
   },
   modalDescription: {
-    color: '#B8C0C8',
+    color: RACING_THEME.textSecondary,
     fontSize: 14,
     marginBottom: 20,
     lineHeight: 20,
   },
   resultCard: {
-    backgroundColor: '#171C22',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 5,
     padding: 20,
     alignItems: 'center',
     marginBottom: 16,
     borderWidth: 2,
-    borderColor: '#A6D608',
+    borderColor: RACING_THEME.primary,
   },
   resultLabel: {
-    color: '#AEB6BE',
+    color: RACING_THEME.textSecondary,
     fontSize: 14,
     marginBottom: 8,
   },
   resultValue: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 36,
     fontWeight: 'bold',
   },
@@ -1197,27 +1204,28 @@ const styles = StyleSheet.create({
     fontWeight: 'normal',
   },
   safetyCard: {
-    backgroundColor: '#29251F',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 5,
     padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: '#746244',
+    borderColor: RACING_THEME.border,
   },
   safetyLabel: {
-    color: '#E6C98F',
+    color: RACING_THEME.accent,
     fontSize: 12,
   },
   safetyValue: {
-    color: '#E6C98F',
+    color: RACING_THEME.accent,
     fontSize: 20,
     fontWeight: 'bold',
   },
   detailsTitle: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 16,
+    fontFamily: RACING_FONT.display,
     fontWeight: '600',
     marginBottom: 12,
   },
@@ -1228,18 +1236,18 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   detailItem: {
-    backgroundColor: '#171C22',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 5,
     padding: 12,
     width: (width - 64) / 2,
   },
   detailLabel: {
-    color: '#AEB6BE',
+    color: RACING_THEME.textSecondary,
     fontSize: 12,
     marginBottom: 4,
   },
   detailValue: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -1250,17 +1258,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#171C22',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 5,
     padding: 12,
   },
   locationDetailText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 14,
     flex: 1,
   },
   viewOnMapButton: {
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
     borderRadius: 5,
     padding: 14,
     marginTop: 12,
@@ -1270,12 +1278,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   viewOnMapButtonText: {
-    color: '#07111E',
+    color: RACING_THEME.text,
     fontSize: 15,
     fontWeight: '700',
   },
   noLocationText: {
-    color: '#AEB6BE',
+    color: RACING_THEME.textSecondary,
     fontSize: 13,
     lineHeight: 19,
     marginBottom: 16,
@@ -1287,35 +1295,35 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#171C22',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 5,
     padding: 16,
   },
   shareCodeText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 24,
     fontWeight: 'bold',
     letterSpacing: 2,
   },
   lookupLabel: {
-    color: '#B8C0C8',
+    color: RACING_THEME.textSecondary,
     fontSize: 14,
     marginBottom: 12,
   },
   lookupInput: {
-    backgroundColor: '#171C22',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 5,
     padding: 16,
     fontSize: 18,
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     textAlign: 'center',
     letterSpacing: 2,
     borderWidth: 1,
-    borderColor: '#A6D608',
+    borderColor: RACING_THEME.primary,
     marginBottom: 16,
   },
   lookupSubmitButton: {
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
     borderRadius: 5,
     padding: 16,
     flexDirection: 'row',
@@ -1324,7 +1332,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   lookupSubmitText: {
-    color: '#07111E',
+    color: RACING_THEME.text,
     fontSize: 16,
     fontWeight: '600',
   },

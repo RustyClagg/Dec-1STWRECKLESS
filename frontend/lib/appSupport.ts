@@ -49,6 +49,20 @@ export interface CalculationResult {
   timestamp: string;
 }
 
+export class BackendConnectionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BackendConnectionError';
+  }
+}
+
+export class BackendHttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'BackendHttpError';
+  }
+}
+
 export interface LocationData {
   latitude: number;
   longitude: number;
@@ -578,7 +592,7 @@ async function setSavedCalculationsStorage(calculations: SavedCalculation[]): Pr
 
 export async function fetchWithBackend(path: string, init?: RequestInit): Promise<Response> {
   if (!BACKEND_URL) {
-    throw new Error('Backend unavailable');
+    throw new BackendConnectionError('Backend unavailable');
   }
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -592,10 +606,13 @@ export async function fetchWithBackend(path: string, init?: RequestInit): Promis
       signal: controller?.signal,
     });
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error('Request timed out');
-    }
-    throw error;
+    const message =
+      error instanceof Error && error.name === 'AbortError'
+        ? 'Request timed out'
+        : error instanceof Error
+          ? error.message
+          : 'Backend connection failed';
+    throw new BackendConnectionError(message);
   } finally {
     if (timeoutId) {
       clearTimeout(timeoutId);
@@ -617,10 +634,13 @@ export async function fetchJsonWithBackend<T>(path: string, init?: RequestInit):
       'detail' in responseBody &&
       typeof responseBody.detail === 'string'
     ) {
-      throw new Error(responseBody.detail);
+      throw new BackendHttpError(responseBody.detail, response.status);
     }
 
-    throw new Error(typeof responseBody === 'string' ? responseBody : 'Request failed');
+    throw new BackendHttpError(
+      typeof responseBody === 'string' ? responseBody : 'Request failed',
+      response.status
+    );
   }
 
   return responseBody as T;
@@ -629,7 +649,8 @@ export async function fetchJsonWithBackend<T>(path: string, init?: RequestInit):
 const generateTrajectoryPoints = (
   speedFeetPerSecond: number,
   angleRadians: number,
-  gapDistanceFeet: number
+  gapDistanceFeet: number,
+  landingHeightFeet: number
 ): TrajectoryPoint[] => {
   const gravity = 32.174;
   const cosTheta = Math.cos(angleRadians);
@@ -648,7 +669,12 @@ const generateTrajectoryPoints = (
     const time = (index / 50) * totalTime;
     points.push({
       x: Number((horizontalVelocity * time).toFixed(2)),
-      y: Number((verticalVelocity * time - 0.5 * gravity * time * time).toFixed(2)),
+      y: Number(
+        (index === 50
+          ? landingHeightFeet
+          : verticalVelocity * time - 0.5 * gravity * time * time
+        ).toFixed(2)
+      ),
       time: Number(time.toFixed(3)),
     });
   }
@@ -665,15 +691,10 @@ const calculateJumpSpeed = (
   const theta = (rampAngleDegrees * Math.PI) / 180;
   const cosine = Math.cos(theta);
   const tangent = Math.tan(theta);
-  let denominator = 2 * (cosine ** 2) * (gapDistanceFeet * tangent - landingHeightFeet);
+  const denominator = 2 * (cosine ** 2) * (gapDistanceFeet * tangent - landingHeightFeet);
 
-  if (denominator <= 0) {
-    denominator = Math.sin(2 * theta);
-    if (denominator <= 0) {
-      throw new Error('Invalid angle: cannot compute trajectory');
-    }
-    const speedFeetPerSecond = Math.sqrt((gapDistanceFeet * gravity) / denominator);
-    return finalizeCalculation(speedFeetPerSecond, theta, gapDistanceFeet, landingHeightFeet);
+  if (!Number.isFinite(denominator) || denominator <= 0) {
+    throw new Error('Landing height is unreachable for this ramp angle and gap distance.');
   }
 
   const speedFeetPerSecond = Math.sqrt((gravity * gapDistanceFeet * gapDistanceFeet) / denominator);
@@ -693,8 +714,10 @@ const finalizeCalculation = (
   const verticalVelocity = speedFeetPerSecond * Math.sin(angleRadians);
   const maxHeightFeet = (verticalVelocity ** 2) / (2 * gravity);
   const landingVelocityTerm = speedFeetPerSecond ** 2 - 2 * gravity * landingHeightFeet;
-  const landingVelocityFeetPerSecond =
-    landingVelocityTerm > 0 ? Math.sqrt(landingVelocityTerm) : speedFeetPerSecond;
+  if (!Number.isFinite(landingVelocityTerm) || landingVelocityTerm <= 0) {
+    throw new Error('Landing height is unreachable for this ramp angle and gap distance.');
+  }
+  const landingVelocityFeetPerSecond = Math.sqrt(landingVelocityTerm);
 
   return {
     required_speed_fps: Number(speedFeetPerSecond.toFixed(2)),
@@ -705,7 +728,12 @@ const finalizeCalculation = (
     max_height_meters: Number((maxHeightFeet * 0.3048).toFixed(2)),
     landing_velocity_mph: Number((landingVelocityFeetPerSecond * 0.681818).toFixed(2)),
     landing_velocity_kph: Number((landingVelocityFeetPerSecond * 1.09728).toFixed(2)),
-    trajectory_points: generateTrajectoryPoints(speedFeetPerSecond, angleRadians, gapDistanceFeet),
+    trajectory_points: generateTrajectoryPoints(
+      speedFeetPerSecond,
+      angleRadians,
+      gapDistanceFeet,
+      landingHeightFeet
+    ),
   };
 };
 
@@ -721,6 +749,18 @@ const calculateSafetyMargin = (
 };
 
 export function calculateJumpLocally(inputData: JumpCalculationInput): CalculationResult {
+  const finiteInputs = [
+    inputData.ramp_height,
+    inputData.ramp_angle,
+    inputData.gap_distance,
+    inputData.bike_weight,
+    inputData.rider_weight,
+    inputData.landing_height,
+  ];
+  if (!finiteInputs.every(Number.isFinite)) {
+    throw new Error('All jump measurements and weights must be finite numbers.');
+  }
+
   if (inputData.ramp_angle <= 0 || inputData.ramp_angle >= 90) {
     throw new Error('Ramp angle must be between 0 and 90 degrees');
   }
@@ -731,6 +771,14 @@ export function calculateJumpLocally(inputData: JumpCalculationInput): Calculati
 
   if (inputData.bike_weight <= 0 || inputData.rider_weight <= 0) {
     throw new Error('Bike weight and rider weight must be positive');
+  }
+
+  if (inputData.ramp_height < 0) {
+    throw new Error('Ramp height cannot be negative.');
+  }
+
+  if (inputData.unit_system !== 'imperial' && inputData.unit_system !== 'metric') {
+    throw new Error('Unit system must be imperial or metric.');
   }
 
   const warnings: string[] = [];

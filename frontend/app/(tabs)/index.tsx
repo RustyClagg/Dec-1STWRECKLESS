@@ -14,7 +14,6 @@ import {
   Share,
   Image,
   Linking,
-  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -26,6 +25,8 @@ import { getPreferredUnitSystem, savePreferredUnitSystem } from '@/lib/preferenc
 import type { MeasureScreenHandle, Measurements } from './measure';
 import { useBeginnerGuide } from '@/lib/BeginnerGuideContext';
 import type { MotorcycleModel } from '@/lib/motorcycleData';
+import { useAppCanvasDimensions } from '@/lib/appCanvas';
+import { RACING_THEME } from '@/lib/appTheme';
 import Svg, {
   Path,
   Circle,
@@ -38,6 +39,8 @@ import Svg, {
 import * as Location from 'expo-location';
 import {
   calculateJumpLocally,
+  BackendConnectionError,
+  BackendHttpError,
   CalculationResult,
   applyMotorcycleAdjustmentsToResult,
   fetchJsonWithBackend,
@@ -65,7 +68,7 @@ const MeasureScreen = lazy(() =>
 );
 
 export default function Index() {
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useAppCanvasDimensions();
   const isCompactPhone = windowWidth < 430;
   const isWideLayout = windowWidth >= 400 && windowWidth > windowHeight;
   const { startBeginnerGuide } = useBeginnerGuide();
@@ -381,21 +384,45 @@ export default function Index() {
     }
   }, [isAnimating, result]);
 
-  const validateInputs = (values = { rampAngle, gapDistance, bikeWeight, riderWeight }): boolean => {
+  const validateInputs = (values = {
+    rampAngle,
+    gapDistance,
+    bikeWeight,
+    riderWeight,
+    rampHeight,
+    landingHeight,
+  }): boolean => {
     if (!values.rampAngle || !values.gapDistance || !values.bikeWeight || !values.riderWeight) {
       Alert.alert('Missing Information', 'Please fill in all required fields (ramp angle, gap distance, bike weight, and rider weight).');
       return false;
     }
 
     const angle = parseFloat(values.rampAngle);
-    if (angle <= 0 || angle >= 90) {
+    if (!Number.isFinite(angle) || angle <= 0 || angle >= 90) {
       Alert.alert('Invalid Angle', 'Ramp angle must be between 0 and 90 degrees.');
       return false;
     }
 
     const gap = parseFloat(values.gapDistance);
     if (!Number.isFinite(gap) || gap <= 0 || gap > 100) {
-      Alert.alert('Invalid Distance', 'Gap distance must be between 1 and 100 feet.');
+      Alert.alert(
+        'Invalid Distance',
+        `Gap distance must be greater than 0 and no more than 100 ${useMetric ? 'meters' : 'feet'}.`
+      );
+      return false;
+    }
+
+    const parsedRampHeight = values.rampHeight.trim() ? parseFloat(values.rampHeight) : 0;
+    if (!Number.isFinite(parsedRampHeight) || parsedRampHeight < 0) {
+      Alert.alert('Invalid Ramp Height', 'Ramp height must be a finite, non-negative number.');
+      return false;
+    }
+
+    const parsedLandingHeight = values.landingHeight.trim()
+      ? parseFloat(values.landingHeight)
+      : 0;
+    if (!Number.isFinite(parsedLandingHeight)) {
+      Alert.alert('Invalid Landing Height', 'Landing height must be a finite number.');
       return false;
     }
 
@@ -442,7 +469,7 @@ export default function Index() {
       const inputData: JumpCalculationInput = {
         ramp_height: parseFloat(values.rampHeight) || 0,
         ramp_angle: parseFloat(values.rampAngle),
-        gap_distance: useMetric ? parseFloat(values.gapDistance) / 3.28084 : parseFloat(values.gapDistance),
+        gap_distance: parseFloat(values.gapDistance),
         bike_weight: parseFloat(values.bikeWeight),
         rider_weight: parseFloat(values.riderWeight),
         landing_height: parseFloat(values.landingHeight) || 0,
@@ -460,7 +487,14 @@ export default function Index() {
             },
             body: JSON.stringify(inputData),
           });
-        } catch {
+        } catch (error) {
+          const canCalculateOffline =
+            error instanceof BackendConnectionError ||
+            (error instanceof BackendHttpError &&
+              (error.status === 408 || error.status >= 500));
+          if (!canCalculateOffline) {
+            throw error;
+          }
           data = calculateJumpLocally(inputData);
         }
       } else {
@@ -1098,10 +1132,10 @@ export default function Index() {
       <View style={styles.trajectoryContainer}>
         <View style={styles.trajectoryHeader}>
           <Text style={styles.trajectoryTitle}>
-            <Ionicons name="analytics" size={18} color="#F04452" /> Flight Trajectory Simulator
+            <Ionicons name="analytics" size={18} color={RACING_THEME.accent} /> Flight Trajectory Simulator
           </Text>
           <TouchableOpacity onPress={replayAnimation} style={styles.replayButton}>
-            <Ionicons name="refresh-circle" size={24} color="#F04452" />
+            <Ionicons name="refresh-circle" size={24} color={RACING_THEME.accent} />
             <Text style={styles.replayText}>Run again</Text>
           </TouchableOpacity>
         </View>
@@ -1115,7 +1149,7 @@ export default function Index() {
           />
           <Path
             d={`M ${transformX(landingX)} ${transformY(landingWorldY)} L ${transformX(landingRampEndX)} ${transformY(landingRampEndY)} L ${transformX(landingRampEndX)} ${svgHeight - plotBottom} L ${transformX(landingX)} ${svgHeight - plotBottom} Z`}
-            fill="#252124"
+            fill={RACING_THEME.surface}
             opacity={0.65}
           />
           {[0, 1, 2, 3, 4].map((tick) => {
@@ -1131,7 +1165,7 @@ export default function Index() {
                   y1={plotTop}
                   x2={x}
                   y2={svgHeight - plotBottom}
-                  stroke="#79919C"
+                  stroke={RACING_THEME.border}
                   strokeWidth="1"
                   opacity={tick === 0 ? 0.3 : 0.16}
                 />
@@ -1140,14 +1174,14 @@ export default function Index() {
                   y1={y}
                   x2={svgWidth - plotRight}
                   y2={y}
-                  stroke="#79919C"
+                  stroke={RACING_THEME.border}
                   strokeWidth="1"
                   opacity={tick === 0 ? 0.3 : 0.16}
                 />
                 <SvgText
                   x={x}
                   y={svgHeight - plotBottom + 12}
-                  fill="#91A7B0"
+                  fill={RACING_THEME.textMuted}
                   fontSize="8"
                   textAnchor="middle"
                 >
@@ -1156,7 +1190,7 @@ export default function Index() {
                 <SvgText
                   x={plotLeft - 6}
                   y={y + 3}
-                  fill="#91A7B0"
+                  fill={RACING_THEME.textMuted}
                   fontSize="8"
                   textAnchor="end"
                 >
@@ -1168,7 +1202,7 @@ export default function Index() {
           <SvgText
             x="12"
             y={(plotTop + svgHeight - plotBottom) / 2}
-            fill="#91A7B0"
+            fill={RACING_THEME.textMuted}
             fontSize="8"
             textAnchor="middle"
             transform={`rotate(-90 12 ${(plotTop + svgHeight - plotBottom) / 2})`}
@@ -1178,7 +1212,7 @@ export default function Index() {
           <SvgText
             x={(plotLeft + svgWidth - plotRight) / 2}
             y={svgHeight - 3}
-            fill="#91A7B0"
+            fill={RACING_THEME.textMuted}
             fontSize="8"
             textAnchor="middle"
           >
@@ -1196,7 +1230,7 @@ export default function Index() {
             y1={transformY(0)}
             x2={transformX(rampLength)}
             y2={transformY(visibleRampHeight)}
-            stroke="#F04452"
+            stroke={RACING_THEME.accent}
             strokeWidth="4"
           />
           <Line
@@ -1204,7 +1238,7 @@ export default function Index() {
             y1={transformY(0) - 7}
             x2={transformX(rampLength) - 3}
             y2={transformY(visibleRampHeight) + 2}
-            stroke="#F04452"
+            stroke={RACING_THEME.accent}
             strokeWidth="1"
             opacity={0.7}
           />
@@ -1220,7 +1254,7 @@ export default function Index() {
           <SvgText
             x={transformX(rampLength)}
             y={Math.max(plotTop + 10, transformY(visibleRampHeight) - 7)}
-            fill="#F04452"
+            fill={RACING_THEME.accent}
             fontSize="8"
             fontWeight="700"
             textAnchor="middle"
@@ -1230,7 +1264,7 @@ export default function Index() {
           <SvgText
             x={transformX(landingX) + 2}
             y={Math.max(plotTop + 10, transformY(landingWorldY) - 7)}
-            fill="#D8DADD"
+            fill={RACING_THEME.textSecondary}
             fontSize="8"
             fontWeight="700"
             textAnchor="middle"
@@ -1244,7 +1278,7 @@ export default function Index() {
             y1={svgHeight - plotBottom + 17}
             x2={transformX(landingX)}
             y2={svgHeight - plotBottom + 17}
-            stroke="#91A7B0"
+            stroke={RACING_THEME.textMuted}
             strokeWidth="1"
           />
           <Line
@@ -1252,7 +1286,7 @@ export default function Index() {
             y1={svgHeight - plotBottom + 14}
             x2={transformX(rampLength)}
             y2={svgHeight - plotBottom + 20}
-            stroke="#91A7B0"
+            stroke={RACING_THEME.textMuted}
             strokeWidth="1"
           />
           <Line
@@ -1260,13 +1294,13 @@ export default function Index() {
             y1={svgHeight - plotBottom + 14}
             x2={transformX(landingX)}
             y2={svgHeight - plotBottom + 20}
-            stroke="#91A7B0"
+            stroke={RACING_THEME.textMuted}
             strokeWidth="1"
           />
           <SvgText
             x={(transformX(rampLength) + transformX(landingX)) / 2}
             y={svgHeight - plotBottom + 30}
-            fill="#F5FAF8"
+            fill={RACING_THEME.text}
             fontSize="8"
             fontWeight="700"
             textAnchor="middle"
@@ -1276,7 +1310,7 @@ export default function Index() {
 
           <Path
             d={pathData}
-            stroke="#AEB4BD"
+            stroke={RACING_THEME.textSecondary}
             strokeWidth="2.5"
             fill="none"
             strokeLinecap="round"
@@ -1285,7 +1319,7 @@ export default function Index() {
 
           <Path
             d={animatedPath}
-            stroke="#F04452"
+            stroke={RACING_THEME.accent}
             strokeWidth="3"
             fill="none"
             strokeLinecap="round"
@@ -1296,7 +1330,7 @@ export default function Index() {
             y1={transformY(apexPoint.y)}
             x2={transformX(apexPoint.x)}
             y2={transformY(visibleRampHeight)}
-            stroke="#F04452"
+            stroke={RACING_THEME.accent}
             strokeWidth="1"
             strokeDasharray="3,4"
             opacity={0.8}
@@ -1305,12 +1339,12 @@ export default function Index() {
             cx={transformX(apexPoint.x)}
             cy={transformY(apexPoint.y)}
             r="3.5"
-            fill="#F04452"
+            fill={RACING_THEME.accent}
           />
           <SvgText
             x={transformX(apexPoint.x) + 7}
             y={Math.max(plotTop + 9, transformY(apexPoint.y) - 6)}
-            fill="#F4F4F4"
+            fill={RACING_THEME.text}
             fontSize="8"
             fontWeight="700"
           >
@@ -1322,7 +1356,7 @@ export default function Index() {
             y1={transformY(currentPoint.y)}
             x2={transformX(currentPoint.x)}
             y2={svgHeight - plotBottom}
-            stroke="#91A7B0"
+            stroke={RACING_THEME.textMuted}
             strokeWidth="1"
             strokeDasharray="3,4"
             opacity={0.55}
@@ -1333,7 +1367,7 @@ export default function Index() {
               y1={transformY(currentPoint.y)}
               x2={transformX(velocityVectorEnd.x)}
               y2={transformY(velocityVectorEnd.y)}
-              stroke="#F5FAF8"
+              stroke={RACING_THEME.text}
               strokeWidth="2.5"
               strokeLinecap="round"
             />
@@ -1341,34 +1375,34 @@ export default function Index() {
           <G
             transform={`translate(${transformX(currentPoint.x)} ${transformY(currentPoint.y)}) rotate(${bikeAngleDegrees})`}
           >
-            <Circle cx="-11" cy="2" r="4.3" fill="#111316" stroke="#F04452" strokeWidth="1.7" />
-            <Circle cx="11" cy="2" r="4.3" fill="#111316" stroke="#F04452" strokeWidth="1.7" />
-            <Circle cx="-11" cy="2" r="1" fill="#91A7B0" />
-            <Circle cx="11" cy="2" r="1" fill="#91A7B0" />
+            <Circle cx="-11" cy="2" r="4.3" fill="#111316" stroke={RACING_THEME.accent} strokeWidth="1.7" />
+            <Circle cx="11" cy="2" r="4.3" fill="#111316" stroke={RACING_THEME.accent} strokeWidth="1.7" />
+            <Circle cx="-11" cy="2" r="1" fill={RACING_THEME.textMuted} />
+            <Circle cx="11" cy="2" r="1" fill={RACING_THEME.textMuted} />
             <Path
               d="M -11 2 L -4 -4 L 4 2 L -11 2 M -4 -4 L 1 -5 L 11 2 M 4 2 L 7 -5 L 10 -7 M -5 -5 L -8 -7"
               fill="none"
-              stroke="#F04452"
+              stroke={RACING_THEME.accent}
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
             <Path
               d="M -2 -5 L 2 -6 L 5 -4 L 1 -2 Z"
-              fill="#D7192D"
-              stroke="#DCE8EF"
+              fill={RACING_THEME.primary}
+              stroke={RACING_THEME.textSecondary}
               strokeWidth="0.7"
             />
             <Path
               d="M -4 -12 L -1 -7 L 4 -5 M -1 -7 L -7 -5 L -9 -7 M -1 -7 L 3 -2 L 7 1"
               fill="none"
-              stroke="#F5FAF8"
+              stroke={RACING_THEME.text}
               strokeWidth="2.2"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            <Circle cx="-5" cy="-14" r="3.1" fill="#D7192D" stroke="#F5FAF8" strokeWidth="0.8" />
-            <Path d="M -8 -14 Q -6 -19 -1 -16 L -2 -13 Z" fill="#D7192D" stroke="#F5FAF8" strokeWidth="0.7" />
+            <Circle cx="-5" cy="-14" r="3.1" fill={RACING_THEME.primary} stroke={RACING_THEME.text} strokeWidth="0.8" />
+            <Path d="M -8 -14 Q -6 -19 -1 -16 L -2 -13 Z" fill={RACING_THEME.primary} stroke={RACING_THEME.text} strokeWidth="0.7" />
           </G>
         </Svg>
 
@@ -1385,7 +1419,7 @@ export default function Index() {
 
         <View style={styles.legendContainer}>
           <View style={styles.legendItem}>
-            <View style={[styles.legendColor, { backgroundColor: '#F04452' }]} />
+            <View style={[styles.legendColor, { backgroundColor: RACING_THEME.primary }]} />
             <Text style={styles.legendText}>Ramp</Text>
           </View>
           <View style={styles.legendItem}>
@@ -1393,7 +1427,7 @@ export default function Index() {
             <Text style={styles.legendText}>Landing</Text>
           </View>
           <View style={styles.legendItem}>
-            <View style={[styles.legendColor, { backgroundColor: '#82B6FF' }]} />
+            <View style={[styles.legendColor, { backgroundColor: RACING_THEME.accent }]} />
             <Text style={styles.legendText}>Path</Text>
           </View>
         </View>
@@ -1410,10 +1444,10 @@ export default function Index() {
           accessibilityLabel="Save jump"
         >
           {isLoggingSimulatedJump ? (
-            <ActivityIndicator color="#07111E" />
+            <ActivityIndicator color={RACING_THEME.text} />
           ) : (
             <>
-              <Ionicons name="add-circle" size={20} color="#07111E" />
+              <Ionicons name="add-circle" size={20} color={RACING_THEME.text} />
               <Text style={styles.logSimulatedJumpButtonText}>Save jump</Text>
             </>
           )}
@@ -1465,7 +1499,7 @@ export default function Index() {
             onPress={startBeginnerGuide}
             style={styles.instructionsButton}
           >
-            <Ionicons name="help-circle-outline" size={16} color="#F04452" />
+            <Ionicons name="help-circle-outline" size={16} color={RACING_THEME.accent} />
           </TouchableOpacity>
         </View>
         <View
@@ -1604,7 +1638,7 @@ export default function Index() {
                 ]}
               >
                 <View style={styles.manualWizardIcon}>
-                  <Ionicons name={currentInputStep.icon} size={26} color="#FFF8E8" />
+                  <Ionicons name={currentInputStep.icon} size={26} color={RACING_THEME.text} />
                 </View>
                 <Text style={styles.inputWizardTitle}>{currentInputStep.title}</Text>
                 <Text style={styles.inputWizardDescription}>
@@ -1628,16 +1662,16 @@ export default function Index() {
                             max: currentSlider.max,
                             now: currentSlider.value,
                           }}
-                          maximumTrackTintColor="#526573"
+                          maximumTrackTintColor={RACING_THEME.border}
                           maximumValue={currentSlider.max}
-                          minimumTrackTintColor="#D7192D"
+                          minimumTrackTintColor={RACING_THEME.primary}
                           minimumValue={currentSlider.min}
                           onValueChange={currentSlider.onValueChange}
                           step={currentSlider.step}
                           style={styles.inputSlider}
                           testID={`${currentInputStep.key}-slider`}
                           thumbSize={28}
-                          thumbTintColor="#EF3340"
+                          thumbTintColor={RACING_THEME.primary}
                           value={currentSlider.value}
                         />
                         <View style={styles.inputSliderRange}>
@@ -1664,7 +1698,7 @@ export default function Index() {
                     onFocus={() => setFocusedField(currentInputStep.key)}
                     onBlur={() => setFocusedField(null)}
                     placeholder={currentInputStep.placeholder}
-                    placeholderTextColor="#9AADB0"
+                    placeholderTextColor={RACING_THEME.textMuted}
                     keyboardType={currentInputStep.keyboardType}
                     returnKeyType="done"
                     autoFocus
@@ -1685,7 +1719,7 @@ export default function Index() {
                     }}
                     style={styles.inputWizardBackButton}
                   >
-                    <Ionicons name="arrow-back" size={18} color="#E5E5E5" />
+                    <Ionicons name="arrow-back" size={18} color={RACING_THEME.textSecondary} />
                     <Text style={styles.inputWizardBackText}>Back</Text>
                   </TouchableOpacity>
                 ) : (
@@ -1696,7 +1730,7 @@ export default function Index() {
                   onPress={clearForm}
                   style={styles.inputWizardResetButton}
                 >
-                  <Ionicons name="refresh" size={16} color="#F04452" />
+                  <Ionicons name="refresh" size={16} color={RACING_THEME.accent} />
                   <Text style={styles.inputWizardResetText}>Reset Fields</Text>
                 </TouchableOpacity>
               </View>
@@ -1711,7 +1745,7 @@ export default function Index() {
                 style={styles.inputWizardNextButton}
               >
                 {isLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={RACING_THEME.text} />
                 ) : (
                   <>
                     <Text style={styles.inputWizardNextText}>
@@ -1720,7 +1754,7 @@ export default function Index() {
                     <Ionicons
                       name={isFinalInputStep ? 'calculator' : 'arrow-forward'}
                       size={20}
-                      color="#FFFFFF"
+                      color={RACING_THEME.text}
                     />
                   </>
                 )}
@@ -1755,7 +1789,7 @@ export default function Index() {
                   }}
                   style={styles.resultsBackButton}
                 >
-                  <Ionicons name="arrow-back" size={22} color="#F5FAF8" />
+                  <Ionicons name="arrow-back" size={22} color={RACING_THEME.text} />
                 </TouchableOpacity>
                 <Image
                   source={require('../../assets/images/wreckless-racing-logo.jpeg')}
@@ -1778,14 +1812,14 @@ export default function Index() {
             <View style={styles.resultsContainer}>
               <View style={styles.resultsHeader}>
                 <Text style={styles.resultsTitle}>
-                  <Ionicons name="checkmark-circle" size={22} color="#F04452" /> Results
+                  <Ionicons name="checkmark-circle" size={22} color={RACING_THEME.accent} /> Results
                 </Text>
                 <View style={styles.resultActions}>
                   <TouchableOpacity onPress={handleQuickShare} style={styles.actionButton}>
-                    <Ionicons name="share-social" size={20} color="#FFFFFF" />
+                    <Ionicons name="share-social" size={20} color={RACING_THEME.text} />
                   </TouchableOpacity>
                   <TouchableOpacity onPress={openSaveModal} style={styles.actionButton}>
-                    <Ionicons name="bookmark" size={20} color="#F04452" />
+                    <Ionicons name="bookmark" size={20} color={RACING_THEME.accent} />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -1870,7 +1904,7 @@ export default function Index() {
                   <Ionicons
                     name={isPacingActive ? 'volume-mute' : 'volume-high'}
                     size={22}
-                    color="#FFFFFF"
+                    color={RACING_THEME.text}
                   />
                   <Text style={styles.pacingButtonText}>Speed Guidance</Text>
                 </TouchableOpacity>
@@ -1899,7 +1933,7 @@ export default function Index() {
                 onPress={() => setShowBreakdown((visible) => !visible)}
                 style={styles.breakdownButton}
               >
-                <Ionicons name={showBreakdown ? 'chevron-up' : 'analytics'} size={20} color="#FFFFFF" />
+                <Ionicons name={showBreakdown ? 'chevron-up' : 'analytics'} size={20} color={RACING_THEME.text} />
                 <Text style={styles.breakdownButtonText}>
                   {showBreakdown ? 'Hide Flight Metrics' : 'Additional Flight Metrics'}
                 </Text>
@@ -1908,7 +1942,7 @@ export default function Index() {
               {showBreakdown && (
                 <View style={styles.statsGrid}>
                   <View style={styles.statCard}>
-                    <Ionicons name="arrow-up" size={20} color="#F04452" />
+                    <Ionicons name="arrow-up" size={20} color={RACING_THEME.accent} />
                     <Text style={styles.statValue}>
                       {useMetric ? result.max_height_meters : result.max_height_feet}
                       {useMetric ? 'm' : 'ft'}
@@ -1916,7 +1950,7 @@ export default function Index() {
                     <Text style={styles.statLabel}>Max Height</Text>
                   </View>
                   <View style={styles.statCard}>
-                    <Ionicons name="arrow-down" size={20} color="#F4F4F4" />
+                    <Ionicons name="arrow-down" size={20} color={RACING_THEME.text} />
                     <Text style={styles.statValue}>
                       {useMetric ? result.landing_velocity_kph : result.landing_velocity_mph}
                       {speedUnit}
@@ -1924,7 +1958,7 @@ export default function Index() {
                     <Text style={styles.statLabel}>Landing Speed</Text>
                   </View>
                   <View style={styles.statCard}>
-                    <Ionicons name="fitness" size={20} color="#F04452" />
+                    <Ionicons name="fitness" size={20} color={RACING_THEME.accent} />
                     <Text style={styles.statValue}>
                       {useMetric ? result.total_weight_kg : result.total_weight_lbs}
                       {weightUnit}
@@ -1932,7 +1966,7 @@ export default function Index() {
                     <Text style={styles.statLabel}>Total Weight</Text>
                   </View>
                   <View style={styles.statCard}>
-                    <Ionicons name="time" size={20} color="#F4F4F4" />
+                    <Ionicons name="time" size={20} color={RACING_THEME.text} />
                     <Text style={styles.statValue}>{result.flight_time_seconds}s</Text>
                     <Text style={styles.statLabel}>Flight Time</Text>
                   </View>
@@ -1943,7 +1977,7 @@ export default function Index() {
               {result.warnings && result.warnings.length > 0 && (
                 <View style={styles.warningsContainer}>
                   <Text style={styles.warningsTitle}>
-                    <Ionicons name="warning" size={18} color="#E8B86D" /> Safety Warnings
+                    <Ionicons name="warning" size={18} color={RACING_THEME.accent} /> Safety Warnings
                   </Text>
                   {result.warnings.map((warning, index) => (
                     <Text key={index} style={styles.warningText}>
@@ -1977,7 +2011,7 @@ export default function Index() {
                     accessibilityRole="button"
                     accessibilityLabel="Call for Help. Opens your phone dialer pre-filled with 911."
                   >
-                    <Ionicons name="alert-circle" size={24} color="#F5FAF8" />
+                    <Ionicons name="alert-circle" size={24} color={RACING_THEME.text} />
                     <Text style={styles.callHelpButtonText}>Call for Help</Text>
                   </TouchableOpacity>
 
@@ -1989,10 +2023,10 @@ export default function Index() {
                     accessibilityLabel="Alert Nearby Riders. Notifies opted-in riders within 5 miles that help may be needed."
                   >
                     {isSendingAlert ? (
-                      <ActivityIndicator color="#000000" />
+                      <ActivityIndicator color={RACING_THEME.text} />
                     ) : (
                       <>
-                        <Ionicons name="heart" size={24} color="#07111E" />
+                        <Ionicons name="heart" size={24} color={RACING_THEME.text} />
                         <Text style={styles.alertRidersButtonText}>Alert Nearby Riders</Text>
                       </>
                     )}
@@ -2006,7 +2040,7 @@ export default function Index() {
 
         {inputMethod === 'measure' && (
           <View style={styles.measureContent}>
-            <Suspense fallback={<ActivityIndicator color="#D7192D" />}>
+            <Suspense fallback={<ActivityIndicator color={RACING_THEME.primary} />}>
               <MeasureScreen
                 ref={measureScreenRef}
                 onUseMeasurements={applyMeasurements}
@@ -2016,7 +2050,7 @@ export default function Index() {
           </View>
         )}
         <View style={styles.disclaimerFooter}>
-          <Ionicons name="information-circle" size={16} color="#F04452" />
+          <Ionicons name="information-circle" size={16} color={RACING_THEME.accent} />
           <Text style={styles.disclaimerText}>
             Physics estimates assume ideal conditions. Wind, terrain, setup, and rider technique affect real jumps. Always ride within your limits.
           </Text>
@@ -2035,7 +2069,7 @@ export default function Index() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Save Calculation</Text>
               <TouchableOpacity onPress={() => setShowSaveModal(false)}>
-                <Ionicons name="close" size={24} color="#F5FAF8" />
+                <Ionicons name="close" size={24} color={RACING_THEME.text} />
               </TouchableOpacity>
             </View>
 
@@ -2047,7 +2081,7 @@ export default function Index() {
                   value={saveName}
                   onChangeText={setSaveName}
                   placeholder="e.g., Backyard Gap Jump"
-                  placeholderTextColor="#9AADB0"
+                  placeholderTextColor={RACING_THEME.textMuted}
                 />
               </View>
 
@@ -2058,7 +2092,7 @@ export default function Index() {
                   value={saveDescription}
                   onChangeText={setSaveDescription}
                   placeholder="Add notes about this jump..."
-                  placeholderTextColor="#9AADB0"
+                  placeholderTextColor={RACING_THEME.textMuted}
                   multiline
                   numberOfLines={3}
                 />
@@ -2071,7 +2105,7 @@ export default function Index() {
                 <Ionicons
                   name={includeLocation ? 'checkbox' : 'square-outline'}
                   size={24}
-                  color="#A6D608"
+                  color={RACING_THEME.primary}
                 />
                 <View style={styles.optionContent}>
                   <Text style={styles.optionTitle}>Include Location</Text>
@@ -2088,7 +2122,7 @@ export default function Index() {
                 <Ionicons
                   name={shareCalculation ? 'checkbox' : 'square-outline'}
                   size={24}
-                  color="#A6D608"
+                  color={RACING_THEME.primary}
                 />
                 <View style={styles.optionContent}>
                   <Text style={styles.optionTitle}>Share with Others</Text>
@@ -2104,10 +2138,10 @@ export default function Index() {
                 disabled={isSaving}
               >
                 {isSaving ? (
-                  <ActivityIndicator color="#000000" />
+                  <ActivityIndicator color={RACING_THEME.text} />
                 ) : (
                   <>
-                    <Ionicons name="bookmark" size={20} color="#000000" />
+                    <Ionicons name="bookmark" size={20} color={RACING_THEME.text} />
                     <Text style={styles.saveButtonText}>Save Calculation</Text>
                   </>
                 )}
@@ -2126,7 +2160,7 @@ export default function Index() {
       >
         <View style={styles.confirmModalOverlay}>
           <View style={styles.confirmModalContent}>
-            <Ionicons name="alert-circle" size={40} color="#FF7A86" style={styles.confirmModalIcon} />
+            <Ionicons name="alert-circle" size={40} color={RACING_THEME.danger} style={styles.confirmModalIcon} />
             <Text style={styles.confirmModalTitle}>Are you injured?</Text>
             <Text style={styles.confirmModalBody}>
               You will be calling emergency services directly. This opens your phone&apos;s dialer
@@ -2145,7 +2179,7 @@ export default function Index() {
                 style={styles.confirmModalCallButton}
                 onPress={confirmCallForHelp}
               >
-                <Ionicons name="call" size={18} color="#F5FAF8" />
+                <Ionicons name="call" size={18} color={RACING_THEME.text} />
                 <Text style={styles.confirmModalCallText}>Call 911</Text>
               </TouchableOpacity>
             </View>
@@ -2162,7 +2196,7 @@ export default function Index() {
       >
         <View style={styles.confirmModalOverlay}>
           <View style={styles.confirmModalContent}>
-            <Ionicons name="heart" size={40} color="#8BD6A7" style={styles.confirmModalIcon} />
+            <Ionicons name="heart" size={40} color={RACING_THEME.positive} style={styles.confirmModalIcon} />
             <Text style={styles.confirmModalTitle}>Alert nearby riders?</Text>
             <Text style={styles.confirmModalBody}>
               Other riders within 5 miles will be notified that help may be needed.
@@ -2183,7 +2217,7 @@ export default function Index() {
                 style={styles.confirmModalAlertButton}
                 onPress={confirmAlertNearbyRiders}
               >
-                <Ionicons name="send" size={18} color="#F5FAF8" />
+                <Ionicons name="send" size={18} color={RACING_THEME.text} />
                 <Text style={styles.confirmModalAlertText}>Send Alert</Text>
               </TouchableOpacity>
             </View>
@@ -2197,7 +2231,7 @@ export default function Index() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0E1013',
+    backgroundColor: RACING_THEME.background,
   },
   keyboardView: {
     flex: 1,
@@ -2233,18 +2267,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'transparent',
-    shadowColor: '#D7192D',
+    shadowColor: RACING_THEME.primary,
     shadowOpacity: 0.55,
     shadowRadius: 8,
   },
   sloganFirstLine: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 18,
     fontWeight: '800',
     textAlign: 'left',
   },
   brandName: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
   },
   controlsRow: {
     flexDirection: 'row',
@@ -2283,7 +2317,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   inputMethodTitle: {
-    color: '#aebbc4',
+    color: RACING_THEME.textSecondary,
     fontFamily: 'TekoBold',
     fontSize: 18,
     fontStyle: 'italic',
@@ -2294,7 +2328,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   inputMethodTextActive: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
   },
   inputMethodContent: {
     flex: 1,
@@ -2353,13 +2387,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 26,
     fontWeight: 'bold',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     marginTop: 12,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: 14,
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     marginTop: 6,
     textAlign: 'center',
   },
@@ -2372,7 +2406,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   unitLabel: {
-    color: '#aebbc4',
+    color: RACING_THEME.textSecondary,
     fontFamily: 'TekoBold',
     fontSize: 16,
     fontStyle: 'italic',
@@ -2397,7 +2431,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   toggleText: {
-    color: '#aebbc4',
+    color: RACING_THEME.textSecondary,
     fontFamily: 'TekoBold',
     fontSize: 17,
     fontStyle: 'italic',
@@ -2406,7 +2440,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   toggleTextActive: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
   },
   formContainer: {
     gap: 10,
@@ -2430,12 +2464,12 @@ const styles = StyleSheet.create({
     marginBottom: 5,
     overflow: 'hidden',
     borderRadius: 4,
-    backgroundColor: '#33363B',
+    backgroundColor: RACING_THEME.borderSubtle,
   },
   manualWizardProgressFill: {
     height: '100%',
     borderRadius: 4,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
   },
   manualWizardStepMark: {
     flex: 1,
@@ -2444,7 +2478,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#383B41',
   },
   manualWizardStepMarkActive: {
-    backgroundColor: '#E11D32',
+    backgroundColor: RACING_THEME.primary,
   },
   inputWizardProgress: {
     flexDirection: 'row',
@@ -2457,8 +2491,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#191B20',
     borderWidth: 1,
-    borderColor: '#565B64',
-    borderTopColor: '#F04452',
+    borderColor: RACING_THEME.border,
+    borderTopColor: RACING_THEME.accent,
     borderTopWidth: 3,
     borderRadius: 18,
     shadowColor: '#000000',
@@ -2484,13 +2518,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 17,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
     borderWidth: 1,
-    borderColor: '#F04452',
+    borderColor: RACING_THEME.accent,
   },
   inputWizardTitle: {
     marginTop: 12,
-    color: '#FFF8E8',
+    color: RACING_THEME.text,
     fontFamily: 'TekoBold',
     fontSize: 28,
     fontWeight: '900',
@@ -2506,7 +2540,7 @@ const styles = StyleSheet.create({
   inputWizardLabel: {
     alignSelf: 'stretch',
     marginBottom: 8,
-    color: '#FFF8E8',
+    color: RACING_THEME.text,
     fontFamily: 'TekoBold',
     fontSize: 15,
     fontWeight: '800',
@@ -2514,17 +2548,17 @@ const styles = StyleSheet.create({
   inputWizardInput: {
     alignSelf: 'stretch',
     minHeight: 68,
-    backgroundColor: '#101114',
+    backgroundColor: RACING_THEME.background,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
     fontFamily: 'TekoBold',
     fontSize: 28,
     fontWeight: '800',
-    color: '#FFF8E8',
+    color: RACING_THEME.text,
     textAlign: 'center',
     borderWidth: 1,
-    borderColor: '#D7192D',
+    borderColor: RACING_THEME.primary,
   },
   inputSliderContainer: {
     alignSelf: 'stretch',
@@ -2539,7 +2573,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   inputSliderValue: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
     fontFamily: 'TekoBold',
     fontSize: 42,
     fontWeight: '900',
@@ -2584,7 +2618,7 @@ const styles = StyleSheet.create({
     paddingRight: 12,
   },
   inputWizardBackText: {
-    color: '#E5E5E5',
+    color: RACING_THEME.textSecondary,
     fontSize: 16,
     fontWeight: '700',
   },
@@ -2596,7 +2630,7 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
   },
   inputWizardResetText: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
     fontSize: 14,
     fontWeight: '800',
   },
@@ -2606,16 +2640,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
     borderWidth: 3,
-    borderColor: '#F1ECEC',
-    borderTopColor: '#FF7A84',
+    borderColor: RACING_THEME.text,
+    borderTopColor: RACING_THEME.danger,
     borderBottomColor: '#690B17',
     borderRadius: 32,
     paddingHorizontal: 18,
     paddingVertical: 12,
     marginBottom: 4,
-    shadowColor: '#D7192D',
+    shadowColor: RACING_THEME.primary,
     shadowOpacity: 0.4,
     shadowRadius: 8,
     elevation: 4,
@@ -2629,7 +2663,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   inputWizardNextText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontFamily: 'TekoBold',
     fontSize: 17,
     fontWeight: '900',
@@ -2639,8 +2673,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   detailsCard: {
-    backgroundColor: '#0F1D2D',
-    borderColor: '#26384B',
+    backgroundColor: RACING_THEME.background,
+    borderColor: RACING_THEME.surfaceRaised,
     borderWidth: 1,
     borderRadius: 14,
     padding: 14,
@@ -2663,13 +2697,13 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14,
     fontWeight: '900',
-    color: '#E8EDF2',
+    color: RACING_THEME.textSecondary,
     letterSpacing: 1,
     textTransform: 'uppercase',
     marginBottom: 12,
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#293849',
+    borderBottomColor: RACING_THEME.surface,
   },
   wideSectionTitle: {
     fontSize: 10,
@@ -2686,7 +2720,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
-    color: '#D5DDE6',
+    color: RACING_THEME.textSecondary,
     fontWeight: '600',
     marginBottom: 7,
   },
@@ -2695,21 +2729,21 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   required: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
   },
   optional: {
-    color: '#9AADB0',
+    color: RACING_THEME.textMuted,
     fontSize: 12,
   },
   input: {
-    backgroundColor: '#0A1522',
+    backgroundColor: RACING_THEME.background,
     borderRadius: 10,
     paddingHorizontal: 13,
     paddingVertical: 12,
     fontSize: 16,
-    color: '#F3F6F9',
+    color: RACING_THEME.text,
     borderWidth: 1,
-    borderColor: '#344357',
+    borderColor: RACING_THEME.border,
   },
   wideInput: {
     borderRadius: 7,
@@ -2718,21 +2752,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   inputFocused: {
-    borderColor: '#D7192D',
-    shadowColor: '#D7192D',
+    borderColor: RACING_THEME.primary,
+    shadowColor: RACING_THEME.primary,
     shadowOpacity: 0.42,
     shadowRadius: 7,
     elevation: 3,
   },
   requiredInput: {
-    borderColor: '#D7192D',
-    shadowColor: '#D7192D',
+    borderColor: RACING_THEME.primary,
+    shadowColor: RACING_THEME.primary,
     shadowOpacity: 0.22,
     shadowRadius: 5,
     elevation: 2,
   },
   helperText: {
-    color: '#8D9BAD',
+    color: RACING_THEME.textMuted,
     fontSize: 12,
     lineHeight: 17,
     marginBottom: 6,
@@ -2778,21 +2812,21 @@ const styles = StyleSheet.create({
   calculateButton: {
     flex: 1.65,
     minHeight: 54,
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
     borderRadius: 7,
     padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#A6D608',
+    shadowColor: RACING_THEME.primary,
     shadowOpacity: 0.48,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 0 },
     elevation: 6,
   },
   calculateButtonText: {
-    color: '#07111E',
+    color: RACING_THEME.text,
     fontSize: 18,
     fontWeight: '900',
     letterSpacing: 0.4,
@@ -2801,7 +2835,7 @@ const styles = StyleSheet.create({
   },
   clearButton: {
     flex: 1,
-    backgroundColor: '#182331',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 7,
     padding: 14,
     flexDirection: 'row',
@@ -2809,27 +2843,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     borderWidth: 1,
-    borderColor: '#354254',
+    borderColor: RACING_THEME.border,
   },
   clearButtonText: {
-    color: '#A8B5C4',
+    color: RACING_THEME.textSecondary,
     fontSize: 17,
     fontWeight: '700',
     flexShrink: 1,
     textAlign: 'center',
   },
   resultsContainer: {
-    backgroundColor: '#101114',
+    backgroundColor: RACING_THEME.background,
     borderWidth: 3,
-    borderColor: '#73777E',
-    borderTopColor: '#D7192D',
+    borderColor: RACING_THEME.textMuted,
+    borderTopColor: RACING_THEME.primary,
     borderRadius: 12,
     padding: 20,
     marginBottom: 20,
   },
   resultsPage: {
     flex: 1,
-    backgroundColor: '#0B0D10',
+    backgroundColor: RACING_THEME.background,
   },
   resultsPageHeader: {
     minHeight: 132,
@@ -2837,9 +2871,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    backgroundColor: '#101114',
+    backgroundColor: RACING_THEME.background,
     borderBottomWidth: 2,
-    borderBottomColor: '#D7192D',
+    borderBottomColor: RACING_THEME.primary,
   },
   compactResultsPageHeader: {
     minHeight: 112,
@@ -2896,10 +2930,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 10,
     paddingVertical: 12,
-    backgroundColor: '#1C1E23',
+    backgroundColor: RACING_THEME.surface,
     borderWidth: 2,
-    borderColor: '#555A63',
-    borderTopColor: '#D7192D',
+    borderColor: RACING_THEME.border,
+    borderTopColor: RACING_THEME.primary,
     borderRadius: 10,
     shadowColor: '#000000',
     shadowOpacity: 0.42,
@@ -2907,10 +2941,10 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   resultsRecommendedCard: {
-    borderTopColor: '#F04452',
+    borderTopColor: RACING_THEME.accent,
   },
   resultsSpeedLabel: {
-    color: '#F4F4F4',
+    color: RACING_THEME.text,
     fontFamily: 'TekoBold',
     fontSize: 16,
     fontWeight: '900',
@@ -2920,7 +2954,7 @@ const styles = StyleSheet.create({
   },
   resultsSpeedValue: {
     marginTop: 6,
-    color: '#F04452',
+    color: RACING_THEME.accent,
     fontFamily: 'TekoBold',
     fontSize: 34,
     fontWeight: '900',
@@ -2931,14 +2965,14 @@ const styles = StyleSheet.create({
   parametersPanel: {
     backgroundColor: '#141519',
     borderWidth: 1,
-    borderColor: '#555A63',
-    borderTopColor: '#D7192D',
+    borderColor: RACING_THEME.border,
+    borderTopColor: RACING_THEME.primary,
     borderTopWidth: 2,
     padding: 12,
     marginBottom: 14,
   },
   parametersHeading: {
-    color: '#F4F4F4',
+    color: RACING_THEME.text,
     fontFamily: 'TekoBold',
     fontSize: 18,
     fontWeight: '900',
@@ -2949,7 +2983,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     marginBottom: 4,
     borderBottomWidth: 1,
-    borderBottomColor: '#D7192D',
+    borderBottomColor: RACING_THEME.primary,
   },
   parametersGrid: {
     flexDirection: 'row',
@@ -2969,13 +3003,13 @@ const styles = StyleSheet.create({
   },
   parameterLabel: {
     flex: 1,
-    color: '#E5E5E5',
+    color: RACING_THEME.textSecondary,
     fontFamily: 'TekoBold',
     fontSize: 13,
     fontWeight: '700',
   },
   parameterValue: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
     fontFamily: 'TekoBold',
     fontSize: 14,
     fontWeight: '900',
@@ -2986,9 +3020,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 12,
-    backgroundColor: '#B70D20',
+    backgroundColor: RACING_THEME.primary,
     borderWidth: 4,
-    borderColor: '#F4F4F4',
+    borderColor: RACING_THEME.text,
     borderRadius: 36,
     shadowColor: '#000000',
     shadowOpacity: 0.5,
@@ -2997,7 +3031,7 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   resultsBackCtaText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontFamily: 'TekoBold',
     fontSize: 32,
     fontWeight: '900',
@@ -3012,14 +3046,14 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#D7192D',
+    borderBottomColor: RACING_THEME.primary,
   },
   resultsTitle: {
     fontFamily: 'TekoBold',
     fontSize: 18,
     fontWeight: '600',
     fontStyle: 'italic',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
   },
   resultActions: {
     flexDirection: 'row',
@@ -3033,8 +3067,8 @@ const styles = StyleSheet.create({
   trajectoryContainer: {
     backgroundColor: '#111316',
     borderWidth: 1,
-    borderColor: '#73777E',
-    borderTopColor: '#D7192D',
+    borderColor: RACING_THEME.textMuted,
+    borderTopColor: RACING_THEME.primary,
     borderTopWidth: 2,
     borderRadius: 10,
     padding: 14,
@@ -3050,7 +3084,7 @@ const styles = StyleSheet.create({
   trajectoryTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
   },
   replayButton: {
     flexDirection: 'row',
@@ -3058,7 +3092,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   replayText: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -3080,23 +3114,23 @@ const styles = StyleSheet.create({
     height: 7,
     marginRight: 7,
     borderRadius: 4,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
   },
   simulationReadoutText: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.7,
   },
   simulationReadoutValue: {
     flex: 1,
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 11,
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
   },
   simulationDisclaimer: {
-    color: '#9AADB0',
+    color: RACING_THEME.textMuted,
     fontSize: 10,
     lineHeight: 15,
     marginTop: 10,
@@ -3107,9 +3141,9 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingHorizontal: 12,
     borderRadius: 10,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
     borderWidth: 2,
-    borderColor: '#F1ECEC',
+    borderColor: RACING_THEME.text,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -3119,7 +3153,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   logSimulatedJumpButtonText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 16,
     fontWeight: '800',
     flexShrink: 1,
@@ -3131,7 +3165,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   logSimulatedJumpHint: {
-    color: '#9AADB0',
+    color: RACING_THEME.textMuted,
     fontSize: 10,
     marginTop: 6,
     textAlign: 'center',
@@ -3153,7 +3187,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   legendText: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 11,
   },
   pacingSection: {
@@ -3165,12 +3199,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
     paddingHorizontal: 8,
     borderRadius: 10,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    shadowColor: '#D7192D',
+    shadowColor: RACING_THEME.primary,
     shadowOpacity: 0.9,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 0 },
@@ -3178,7 +3212,7 @@ const styles = StyleSheet.create({
   },
   pacingButtonText: {
     flexShrink: 1,
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 17,
     fontWeight: '900',
     textAlign: 'center',
@@ -3190,7 +3224,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     marginTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#405C65',
+    borderTopColor: RACING_THEME.border,
   },
   pacingStatusCopy: {
     flex: 1,
@@ -3200,18 +3234,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pacingStatusText: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
     fontSize: 13,
     fontWeight: '700',
     flex: 1,
   },
   pacingSpeedText: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 15,
     fontWeight: '700',
   },
   pacingDisclaimer: {
-    color: '#E8B86D',
+    color: RACING_THEME.accent,
     fontSize: 11,
     lineHeight: 16,
     marginTop: 12,
@@ -3220,10 +3254,10 @@ const styles = StyleSheet.create({
     minHeight: 48,
     marginBottom: 12,
     paddingHorizontal: 14,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
     borderWidth: 3,
-    borderColor: '#F4F4F4',
-    borderTopColor: '#FF7A84',
+    borderColor: RACING_THEME.text,
+    borderTopColor: RACING_THEME.danger,
     borderBottomColor: '#690B17',
     borderRadius: 28,
     flexDirection: 'row',
@@ -3232,7 +3266,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   breakdownButtonText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontFamily: 'TekoBold',
     fontSize: 18,
     fontWeight: '900',
@@ -3246,9 +3280,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   statCard: {
-    backgroundColor: '#1C1E23',
+    backgroundColor: RACING_THEME.surface,
     borderWidth: 1,
-    borderColor: '#555A63',
+    borderColor: RACING_THEME.border,
     borderRadius: 12,
     padding: 12,
     width: '47%',
@@ -3257,31 +3291,31 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     marginTop: 8,
   },
   statLabel: {
     fontSize: 12,
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     marginTop: 4,
   },
   warningsContainer: {
-    backgroundColor: 'rgba(232, 184, 109, 0.1)',
+    backgroundColor: RACING_THEME.primarySoft,
     borderRadius: 12,
     padding: 16,
     marginTop: 16,
     borderWidth: 1,
-    borderColor: 'rgba(232, 184, 109, 0.3)',
+    borderColor: RACING_THEME.accentBorder,
   },
   warningsTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#E8B86D',
+    color: RACING_THEME.accent,
     marginBottom: 12,
   },
   warningText: {
     fontSize: 13,
-    color: '#F2D39A',
+    color: RACING_THEME.accent,
     marginBottom: 8,
     lineHeight: 18,
   },
@@ -3296,9 +3330,9 @@ const styles = StyleSheet.create({
   disclaimerFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0A1522',
+    backgroundColor: RACING_THEME.background,
     borderTopWidth: 2,
-    borderTopColor: '#31566A',
+    borderTopColor: RACING_THEME.border,
     paddingHorizontal: 16,
     paddingVertical: 9,
     gap: 8,
@@ -3306,7 +3340,7 @@ const styles = StyleSheet.create({
   disclaimerText: {
     flex: 1,
     fontSize: 10,
-    color: '#9AA8B8',
+    color: RACING_THEME.textMuted,
     lineHeight: 14,
   },
   // Emergency alert styles
@@ -3319,17 +3353,17 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     backgroundColor: '#000000',
     borderTopWidth: 1,
-    borderTopColor: '#35515A',
+    borderTopColor: RACING_THEME.border,
   },
   emergencyActionsRow: {
     flexDirection: 'row',
     gap: 10,
   },
   callHelpButton: {
-    backgroundColor: '#FF1744',
+    backgroundColor: RACING_THEME.accent,
     borderWidth: 3,
     borderColor: '#FFD6DF',
-    shadowColor: '#FF1744',
+    shadowColor: RACING_THEME.accent,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 1,
     shadowRadius: 20,
@@ -3344,7 +3378,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   callHelpButtonText: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     textShadowColor: '#8B001B',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 8,
@@ -3354,10 +3388,10 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   alertRidersButton: {
-    backgroundColor: '#B7FF00',
+    backgroundColor: RACING_THEME.primary,
     borderWidth: 2,
-    borderColor: '#E1FF8A',
-    shadowColor: '#A6D608',
+    borderColor: RACING_THEME.accent,
+    shadowColor: RACING_THEME.primary,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.9,
     shadowRadius: 12,
@@ -3372,7 +3406,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   alertRidersButtonText: {
-    color: '#07111E',
+    color: RACING_THEME.text,
     fontSize: 18,
     fontWeight: 'bold',
     textAlign: 'center',
@@ -3388,7 +3422,7 @@ const styles = StyleSheet.create({
   confirmModalContent: {
     width: '100%',
     maxWidth: 400,
-    backgroundColor: '#1B3038',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 20,
     padding: 24,
     alignItems: 'center',
@@ -3399,20 +3433,20 @@ const styles = StyleSheet.create({
   confirmModalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     marginBottom: 12,
     textAlign: 'center',
   },
   confirmModalBody: {
     fontSize: 14,
-    color: '#CED9D6',
+    color: RACING_THEME.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 8,
   },
   confirmModalDisclaimer: {
     fontSize: 12,
-    color: '#E8B86D',
+    color: RACING_THEME.accent,
     textAlign: 'center',
     lineHeight: 18,
     marginBottom: 8,
@@ -3426,7 +3460,7 @@ const styles = StyleSheet.create({
   },
   confirmModalCancelButton: {
     flex: 1,
-    backgroundColor: '#28434B',
+    backgroundColor: RACING_THEME.surfaceRaised,
     borderRadius: 12,
     padding: 16,
     minHeight: 48,
@@ -3434,14 +3468,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   confirmModalCancelText: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 18,
     fontWeight: '600',
     textAlign: 'center',
   },
   confirmModalCallButton: {
     flex: 1,
-    backgroundColor: '#FF7A86',
+    backgroundColor: RACING_THEME.danger,
     borderRadius: 12,
     padding: 16,
     minHeight: 48,
@@ -3451,7 +3485,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   confirmModalCallText: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 18,
     fontWeight: 'bold',
     flexShrink: 1,
@@ -3459,7 +3493,7 @@ const styles = StyleSheet.create({
   },
   confirmModalAlertButton: {
     flex: 1,
-    backgroundColor: '#267A58',
+    backgroundColor: RACING_THEME.primary,
     borderRadius: 12,
     padding: 16,
     minHeight: 48,
@@ -3469,7 +3503,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   confirmModalAlertText: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 18,
     fontWeight: 'bold',
     flexShrink: 1,
@@ -3482,7 +3516,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#1B3038',
+    backgroundColor: RACING_THEME.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '80%',
@@ -3493,12 +3527,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#405C65',
+    borderBottomColor: RACING_THEME.border,
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
   },
   modalBody: {
     padding: 20,
@@ -3507,7 +3541,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: '#28434B',
+    backgroundColor: RACING_THEME.surfaceRaised,
     borderRadius: 12,
     marginBottom: 12,
     gap: 12,
@@ -3517,16 +3551,16 @@ const styles = StyleSheet.create({
   },
   optionTitle: {
     fontSize: 16,
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontWeight: '600',
   },
   optionSubtitle: {
     fontSize: 12,
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     marginTop: 2,
   },
   saveButton: {
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
     borderRadius: 12,
     padding: 16,
     flexDirection: 'row',
@@ -3539,7 +3573,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   saveButtonText: {
-    color: '#000000',
+    color: RACING_THEME.text,
     fontSize: 20,
     fontWeight: '600',
     flexShrink: 1,

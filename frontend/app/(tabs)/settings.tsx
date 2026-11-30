@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { getPreferredUnitSystem, savePreferredUnitSystem, UnitSystem } from '@/lib/preferences';
 import { useBeginnerGuide } from '@/lib/BeginnerGuideContext';
+import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -68,7 +69,7 @@ export default function SettingsScreen() {
           onPress={() => router.back()}
           style={styles.backButton}
         >
-          <Ionicons name="arrow-back" size={23} color="#F5FAF8" />
+          <Ionicons name="arrow-back" size={23} color={RACING_THEME.text} />
         </Pressable>
         <Text accessibilityRole="header" style={styles.headerTitle}>SETTINGS</Text>
         <View style={styles.headerSpacer} />
@@ -79,16 +80,16 @@ export default function SettingsScreen() {
         <View style={styles.card}>
           <View style={styles.rowHeading}>
             <View style={styles.rowIcon}>
-              <Ionicons name="speedometer-outline" size={20} color="#E9C990" />
+              <Ionicons name="speedometer-outline" size={20} color={RACING_THEME.accent} />
             </View>
             <View style={styles.rowCopy}>
               <Text style={styles.rowTitle}>Default units</Text>
               <Text style={styles.rowDescription}>Choose the units used by the jump calculator.</Text>
             </View>
-            {isSaving && <ActivityIndicator color="#E9C990" />}
+            {isSaving && <ActivityIndicator color={RACING_THEME.accent} />}
           </View>
           {isLoading ? (
-            <ActivityIndicator style={styles.loading} color="#E9C990" />
+            <ActivityIndicator style={styles.loading} color={RACING_THEME.accent} />
           ) : (
             <View style={styles.unitOptions}>
               {([
@@ -108,7 +109,7 @@ export default function SettingsScreen() {
                     <Ionicons
                       name={selected ? 'radio-button-on' : 'radio-button-off'}
                       size={19}
-                      color={selected ? '#E9C990' : '#87949A'}
+                      color={selected ? RACING_THEME.accent : RACING_THEME.textMuted}
                     />
                     <Text style={[styles.unitOptionText, selected && styles.unitOptionTextSelected]}>
                       {label}
@@ -166,13 +167,13 @@ function SettingsLink({ icon, title, description, onPress }: SettingsLinkProps) 
       style={({ pressed }) => [styles.linkRow, pressed && styles.linkPressed]}
     >
       <View style={styles.rowIcon}>
-        <Ionicons name={icon} size={20} color="#E9C990" />
+        <Ionicons name={icon} size={20} color={RACING_THEME.accent} />
       </View>
       <View style={styles.rowCopy}>
         <Text style={styles.rowTitle}>{title}</Text>
         <Text style={styles.rowDescription}>{description}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={19} color="#87949A" />
+      <Ionicons name="chevron-forward" size={19} color={RACING_THEME.textMuted} />
     </Pressable>
   );
 }
@@ -180,7 +181,7 @@ function SettingsLink({ icon, title, description, onPress }: SettingsLinkProps) 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#10171B',
+    backgroundColor: RACING_THEME.background,
   },
   header: {
     minHeight: 58,
@@ -189,7 +190,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 18,
     borderBottomWidth: 1,
-    borderBottomColor: '#29363B',
+    borderBottomColor: RACING_THEME.borderSubtle,
   },
   backButton: {
     width: 42,
@@ -197,7 +198,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 15,
     fontWeight: '900',
     letterSpacing: 2,
@@ -212,7 +214,7 @@ const styles = StyleSheet.create({
   sectionEyebrow: {
     marginTop: 18,
     marginBottom: 9,
-    color: '#E9C990',
+    color: RACING_THEME.accent,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.5,
@@ -221,8 +223,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#35434A',
-    backgroundColor: '#1A252A',
+    borderColor: RACING_THEME.border,
+    backgroundColor: RACING_THEME.surface,
   },
   rowHeading: {
     minHeight: 76,
@@ -236,19 +238,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 11,
-    backgroundColor: '#2A3337',
+    backgroundColor: RACING_THEME.surfaceRaised,
   },
   rowCopy: {
     flex: 1,
   },
   rowTitle: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 15,
     fontWeight: '800',
   },
   rowDescription: {
     marginTop: 4,
-    color: '#AEB9BE',
+    color: RACING_THEME.textMuted,
     fontSize: 12,
     lineHeight: 17,
   },
@@ -265,21 +267,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 7,
     borderWidth: 1,
-    borderColor: '#46545A',
+    borderColor: RACING_THEME.border,
     borderRadius: 10,
-    backgroundColor: '#111A1E',
+    backgroundColor: RACING_THEME.surfaceRaised,
   },
   unitOptionSelected: {
-    borderColor: '#E9C990',
-    backgroundColor: '#332D21',
+    borderColor: RACING_THEME.accent,
+    backgroundColor: RACING_THEME.surfaceRaised,
   },
   unitOptionText: {
-    color: '#AEB9BE',
+    color: RACING_THEME.textMuted,
     fontSize: 12,
     fontWeight: '700',
   },
   unitOptionTextSelected: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
   },
   loading: {
     marginBottom: 16,
@@ -295,6 +297,6 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#35434A',
+    backgroundColor: RACING_THEME.border,
   },
 });

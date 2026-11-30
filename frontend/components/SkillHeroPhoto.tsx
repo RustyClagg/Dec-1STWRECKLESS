@@ -2,6 +2,7 @@ import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SKILL_PHOTOS } from '@/lib/rideBetterSkillPhotos';
 import type { SkillCategoryId } from '@/lib/rideBetterSkills';
+import { RACING_THEME } from '@/lib/appTheme';
 
 type SkillHeroPhotoProps = {
   categoryId: SkillCategoryId;
@@ -52,15 +53,15 @@ const styles = StyleSheet.create({
     height: 230,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#405C65',
-    backgroundColor: '#14262D',
+    borderColor: RACING_THEME.border,
+    backgroundColor: RACING_THEME.surface,
   },
   attribution: {
     alignSelf: 'flex-start',
     marginTop: 7,
   },
   attributionText: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 11,
     textDecorationLine: 'underline',
   },
@@ -69,7 +70,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   licenseText: {
-    color: '#93A7A5',
+    color: RACING_THEME.textMuted,
     fontSize: 10,
   },
 });

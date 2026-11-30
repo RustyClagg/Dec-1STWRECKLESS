@@ -3,11 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
-  Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { APP_CANVAS_WIDTH } from '@/lib/appCanvas';
+import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
 
-const { width } = Dimensions.get('window');
+const width = APP_CANVAS_WIDTH;
 
 interface Props {
   onMeasurement: (type: 'rampAngle' | 'rampHeight' | 'gapDistance', value: number) => void;
@@ -32,7 +33,7 @@ export default function ARMeasureView({ onMeasurement, onClose }: Props) {
               <Text style={styles.mockMarkerLabel}>Start</Text>
             </View>
             <View style={[styles.mockMarker, styles.mockMarkerEnd]}>
-              <View style={[styles.mockMarkerDot, { backgroundColor: '#A6D608' }]} />
+              <View style={[styles.mockMarkerDot, { backgroundColor: RACING_THEME.primary }]} />
               <Text style={styles.mockMarkerLabel}>End</Text>
             </View>
 
@@ -43,7 +44,7 @@ export default function ARMeasureView({ onMeasurement, onClose }: Props) {
             </View>
 
             {/* AR scan indicator */}
-            <Ionicons name="scan" size={80} color="rgba(11, 129, 118, 0.2)" style={styles.scanIcon} />
+            <Ionicons name="scan" size={80} color="rgba(240, 68, 82, 0.2)" style={styles.scanIcon} />
           </View>
         </View>
       </View>
@@ -51,7 +52,7 @@ export default function ARMeasureView({ onMeasurement, onClose }: Props) {
       {/* Info Section */}
       <View style={styles.infoContainer}>
         <View style={styles.deviceBadge}>
-          <Ionicons name="phone-portrait" size={18} color="#E8B86D" />
+          <Ionicons name="phone-portrait" size={18} color={RACING_THEME.accent} />
           <Text style={styles.deviceBadgeText}>Requires Physical Device</Text>
         </View>
 
@@ -64,7 +65,7 @@ export default function ARMeasureView({ onMeasurement, onClose }: Props) {
         <View style={styles.capList}>
           <View style={styles.capItem}>
             <View style={styles.capIcon}>
-              <Ionicons name="resize" size={20} color="#8BD6A7" />
+              <Ionicons name="resize" size={20} color={RACING_THEME.accent} />
             </View>
             <View style={styles.capContent}>
               <Text style={styles.capTitle}>Gap Distance</Text>
@@ -73,7 +74,7 @@ export default function ARMeasureView({ onMeasurement, onClose }: Props) {
           </View>
           <View style={styles.capItem}>
             <View style={styles.capIcon}>
-              <Ionicons name="arrow-up" size={20} color="#8BD6A7" />
+              <Ionicons name="arrow-up" size={20} color={RACING_THEME.accent} />
             </View>
             <View style={styles.capContent}>
               <Text style={styles.capTitle}>Ramp Height</Text>
@@ -82,7 +83,7 @@ export default function ARMeasureView({ onMeasurement, onClose }: Props) {
           </View>
           <View style={styles.capItem}>
             <View style={styles.capIcon}>
-              <Ionicons name="analytics" size={20} color="#8BD6A7" />
+              <Ionicons name="analytics" size={20} color={RACING_THEME.accent} />
             </View>
             <View style={styles.capContent}>
               <Text style={styles.capTitle}>Ramp Angle</Text>
@@ -94,11 +95,11 @@ export default function ARMeasureView({ onMeasurement, onClose }: Props) {
         {/* Platform badges */}
         <View style={styles.platformRow}>
           <View style={styles.platformBadge}>
-            <Ionicons name="logo-apple" size={16} color="#F5FAF8" />
+            <Ionicons name="logo-apple" size={16} color={RACING_THEME.text} />
             <Text style={styles.platformText}>iOS (ARKit)</Text>
           </View>
           <View style={styles.platformBadge}>
-            <Ionicons name="logo-android" size={16} color="#F5FAF8" />
+            <Ionicons name="logo-android" size={16} color={RACING_THEME.text} />
             <Text style={styles.platformText}>Android (ARCore)</Text>
           </View>
         </View>
@@ -119,9 +120,9 @@ const styles = StyleSheet.create({
     width: width - 60,
     height: 180,
     borderRadius: 16,
-    backgroundColor: '#081116',
+    backgroundColor: RACING_THEME.background,
     borderWidth: 2,
-    borderColor: '#405C65',
+    borderColor: RACING_THEME.border,
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
@@ -149,7 +150,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
   },
   mockMarker: {
     position: 'absolute',
@@ -167,12 +168,12 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: '#267A58',
+    backgroundColor: RACING_THEME.primary,
     borderWidth: 2,
-    borderColor: '#F5FAF8',
+    borderColor: RACING_THEME.text,
   },
   mockMarkerLabel: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 9,
     fontWeight: '600',
     marginTop: 2,
@@ -181,7 +182,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: '35%',
     height: 2,
-    backgroundColor: '#E8B86D',
+    backgroundColor: RACING_THEME.accent,
     top: '58%',
     left: '28%',
     transform: [{ rotate: '-8deg' }],
@@ -195,7 +196,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   mockDistText: {
-    color: '#E8B86D',
+    color: RACING_THEME.accent,
     fontSize: 14,
     fontWeight: 'bold',
   },
@@ -209,28 +210,29 @@ const styles = StyleSheet.create({
   deviceBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(232, 184, 109, 0.15)',
+    backgroundColor: RACING_THEME.primarySoft,
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 20,
     gap: 6,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: 'rgba(232, 184, 109, 0.3)',
+    borderColor: RACING_THEME.accentBorder,
   },
   deviceBadgeText: {
-    color: '#E8B86D',
+    color: RACING_THEME.accent,
     fontSize: 13,
     fontWeight: '600',
   },
   title: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 20,
     fontWeight: 'bold',
     marginBottom: 8,
   },
   description: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 19,
@@ -245,18 +247,18 @@ const styles = StyleSheet.create({
   capItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1B3038',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 12,
     padding: 14,
     gap: 12,
     borderWidth: 1,
-    borderColor: 'rgba(139, 214, 167, 0.2)',
+    borderColor: RACING_THEME.accentSoft,
   },
   capIcon: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(139, 214, 167, 0.15)',
+    backgroundColor: RACING_THEME.accentSoft,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -264,13 +266,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   capTitle: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 14,
     fontWeight: '600',
     marginBottom: 2,
   },
   capDesc: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 12,
   },
   platformRow: {
@@ -280,14 +282,14 @@ const styles = StyleSheet.create({
   platformBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#28434B',
+    backgroundColor: RACING_THEME.surfaceRaised,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
     gap: 6,
   },
   platformText: {
-    color: '#CED9D6',
+    color: RACING_THEME.textSecondary,
     fontSize: 12,
     fontWeight: '500',
   },

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useRef } from 'react';
-import type { View as NativeView } from 'react-native';
+import type { ViewInstance } from 'react-native';
 
 type BeginnerGuideTarget = {
   routeName: string;
@@ -26,7 +26,7 @@ export function useBeginnerGuide() {
 
 export function useBeginnerGuideTarget(routeName: string) {
   const { reportGuideTarget } = useBeginnerGuide();
-  const targetRef = useRef<NativeView>(null);
+  const targetRef = useRef<ViewInstance>(null);
   const onLayout = useCallback(() => {
     requestAnimationFrame(() => {
       targetRef.current?.measureInWindow((x, y, width, height) => {

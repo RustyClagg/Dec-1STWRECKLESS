@@ -17,6 +17,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { useSubscription } from './_layout';
 import { BACKEND_URL, isPaywallEnabled } from '@/lib/appSupport';
+import { RACING_THEME } from '@/lib/appTheme';
 
 export default function PaywallScreen() {
   const { deviceId, checkSubscription } = useSubscription();
@@ -147,13 +148,13 @@ export default function PaywallScreen() {
           {features.map((feature, index) => (
             <View key={index} style={styles.featureRow}>
               <View style={styles.featureIcon}>
-                <Ionicons name={feature.icon as any} size={24} color="#A6D608" />
+                <Ionicons name={feature.icon as any} size={24} color={RACING_THEME.primary} />
               </View>
               <View style={styles.featureContent}>
                 <Text style={styles.featureTitle}>{feature.title}</Text>
                 <Text style={styles.featureDescription}>{feature.description}</Text>
               </View>
-              <Ionicons name="checkmark-circle" size={20} color="#8BD6A7" />
+              <Ionicons name="checkmark-circle" size={20} color={RACING_THEME.positive} />
             </View>
           ))}
         </View>
@@ -168,7 +169,7 @@ export default function PaywallScreen() {
             <Text style={styles.trialDaysLabel}>Day Free Trial</Text>
           </View>
           <View style={styles.trialInfo}>
-            <Ionicons name="checkmark-circle" size={16} color="#8BD6A7" />
+            <Ionicons name="checkmark-circle" size={16} color={RACING_THEME.positive} />
             <Text style={styles.trialInfoText}>No credit card needed</Text>
           </View>
           <Text style={styles.trialNote}>Try everything free for 3 days</Text>
@@ -185,7 +186,7 @@ export default function PaywallScreen() {
         {/* Error Message */}
         {error ? (
           <View style={styles.errorContainer}>
-            <Ionicons name="alert-circle" size={20} color="#FF7A86" />
+            <Ionicons name="alert-circle" size={20} color={RACING_THEME.danger} />
             <Text style={styles.errorText}>{error}</Text>
           </View>
         ) : null}
@@ -197,10 +198,10 @@ export default function PaywallScreen() {
           disabled={isTrialLoading || isLoading}
         >
           {isTrialLoading ? (
-            <ActivityIndicator color="#F5FAF8" />
+            <ActivityIndicator color={RACING_THEME.text} />
           ) : (
             <>
-              <Ionicons name="rocket" size={24} color="#F5FAF8" />
+              <Ionicons name="rocket" size={24} color={RACING_THEME.text} />
               <Text style={styles.trialButtonText}>Start 3-Day Free Trial</Text>
             </>
           )}
@@ -220,10 +221,10 @@ export default function PaywallScreen() {
           disabled={isLoading || isTrialLoading}
         >
           {isLoading ? (
-            <ActivityIndicator color="#A6D608" />
+            <ActivityIndicator color={RACING_THEME.primary} />
           ) : (
             <>
-              <Ionicons name="card" size={24} color="#A6D608" />
+              <Ionicons name="card" size={24} color={RACING_THEME.primary} />
               <Text style={styles.subscribeButtonText}>Unlock 30-Day Access - $2.99</Text>
             </>
           )}
@@ -237,7 +238,7 @@ export default function PaywallScreen() {
 
         {/* Secure Payment Badge */}
         <View style={styles.securePayment}>
-          <Ionicons name="lock-closed" size={16} color="#C2D0CE" />
+          <Ionicons name="lock-closed" size={16} color={RACING_THEME.textSecondary} />
           <Text style={styles.securePaymentText}>Secure payment via Stripe</Text>
         </View>
       </ScrollView>
@@ -248,7 +249,7 @@ export default function PaywallScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#081116',
+    backgroundColor: RACING_THEME.background,
   },
   scrollContent: {
     padding: 24,
@@ -264,7 +265,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   featuresContainer: {
-    backgroundColor: '#1B3038',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 16,
     padding: 16,
     marginBottom: 24,
@@ -274,13 +275,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#28434B',
+    borderBottomColor: RACING_THEME.surfaceRaised,
   },
   featureIcon: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(166, 214, 8, 0.1)',
+    backgroundColor: RACING_THEME.primarySoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -291,31 +292,31 @@ const styles = StyleSheet.create({
   featureTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
   },
   featureDescription: {
     fontSize: 13,
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     marginTop: 2,
   },
   trialCard: {
-    backgroundColor: '#1B3038',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 16,
     padding: 24,
     alignItems: 'center',
     marginBottom: 16,
     borderWidth: 2,
-    borderColor: '#8BD6A7',
+    borderColor: RACING_THEME.accent,
   },
   trialHeader: {
-    backgroundColor: '#267A58',
+    backgroundColor: RACING_THEME.primary,
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
     marginBottom: 16,
   },
   trialLabel: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 12,
     fontWeight: 'bold',
     letterSpacing: 1,
@@ -328,11 +329,11 @@ const styles = StyleSheet.create({
   trialDays: {
     fontSize: 64,
     fontWeight: 'bold',
-    color: '#8BD6A7',
+    color: RACING_THEME.accent,
   },
   trialDaysLabel: {
     fontSize: 24,
-    color: '#8BD6A7',
+    color: RACING_THEME.accent,
     marginLeft: 8,
   },
   trialInfo: {
@@ -342,38 +343,38 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   trialInfoText: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 14,
   },
   trialNote: {
     fontSize: 13,
-    color: '#8BD6A7',
+    color: RACING_THEME.accent,
   },
   pricingCard: {
-    backgroundColor: '#1B3038',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 16,
     padding: 16,
     alignItems: 'center',
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: '#405C65',
+    borderColor: RACING_THEME.border,
   },
   pricingHeader: {
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
     marginBottom: 8,
   },
   pricingLabel: {
-    color: '#000000',
+    color: RACING_THEME.text,
     fontSize: 12,
     fontWeight: 'bold',
     letterSpacing: 1,
   },
   pricingNote: {
     fontSize: 13,
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
   },
   errorContainer: {
     flexDirection: 'row',
@@ -385,12 +386,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   errorText: {
-    color: '#FF7A86',
+    color: RACING_THEME.danger,
     fontSize: 14,
     flex: 1,
   },
   trialButton: {
-    backgroundColor: '#267A58',
+    backgroundColor: RACING_THEME.primary,
     borderRadius: 12,
     padding: 18,
     flexDirection: 'row',
@@ -399,7 +400,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   trialButtonText: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 18,
     fontWeight: 'bold',
   },
@@ -411,10 +412,10 @@ const styles = StyleSheet.create({
   orLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#405C65',
+    backgroundColor: RACING_THEME.border,
   },
   orText: {
-    color: '#9AADB0',
+    color: RACING_THEME.textMuted,
     paddingHorizontal: 16,
     fontSize: 14,
   },
@@ -427,20 +428,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
     borderWidth: 2,
-    borderColor: '#A6D608',
+    borderColor: RACING_THEME.primary,
     marginBottom: 16,
   },
   buttonDisabled: {
     opacity: 0.6,
   },
   subscribeButtonText: {
-    color: '#A6D608',
+    color: RACING_THEME.primary,
     fontSize: 18,
     fontWeight: 'bold',
   },
   terms: {
     fontSize: 12,
-    color: '#9AADB0',
+    color: RACING_THEME.textMuted,
     textAlign: 'center',
     lineHeight: 18,
     marginBottom: 16,
@@ -453,6 +454,6 @@ const styles = StyleSheet.create({
   },
   securePaymentText: {
     fontSize: 13,
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
   },
 });

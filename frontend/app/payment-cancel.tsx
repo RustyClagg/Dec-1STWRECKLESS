@@ -10,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { RACING_THEME } from '@/lib/appTheme';
 
 export default function PaymentCancelScreen() {
   return (
@@ -20,7 +21,7 @@ export default function PaymentCancelScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.iconContainer}>
-          <Ionicons name="close-circle" size={80} color="#E8B86D" />
+          <Ionicons name="close-circle" size={80} color={RACING_THEME.accent} />
         </View>
         <Text style={styles.title}>Payment Cancelled</Text>
         <Text style={styles.message}>
@@ -31,7 +32,7 @@ export default function PaymentCancelScreen() {
           style={styles.retryButton}
           onPress={() => router.replace('/paywall')}
         >
-          <Ionicons name="arrow-back" size={20} color="#000000" />
+          <Ionicons name="arrow-back" size={20} color={RACING_THEME.text} />
           <Text style={styles.retryButtonText}>Back to Subscribe</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -42,7 +43,7 @@ export default function PaymentCancelScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#081116',
+    backgroundColor: RACING_THEME.background,
   },
   content: {
     flexGrow: 1,
@@ -56,19 +57,19 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     marginBottom: 16,
     textAlign: 'center',
   },
   message: {
     fontSize: 16,
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 32,
   },
   retryButton: {
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
     borderRadius: 12,
     paddingVertical: 16,
     paddingHorizontal: 32,
@@ -77,7 +78,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   retryButtonText: {
-    color: '#000000',
+    color: RACING_THEME.text,
     fontSize: 16,
     fontWeight: '600',
   },

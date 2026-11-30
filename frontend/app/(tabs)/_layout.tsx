@@ -8,6 +8,8 @@ import { useFonts } from 'expo-font';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { useSubscription } from '../_layout';
 import { BeginnerGuideProvider } from '@/lib/BeginnerGuideContext';
+import { useAppCanvasDimensions } from '@/lib/appCanvas';
+import { RACING_FONT, RACING_THEME } from '@/lib/appTheme';
 
 const TUTORIAL_STORAGE_KEY = 'wreckless_beginner_guide_seen_v1';
 
@@ -55,13 +57,13 @@ const TUTORIAL_STEPS = [
 ];
 
 const APP_THEME = {
-  accent: '#b7d82b',
-  accentSoft: '#dff56b',
-  tabBar: '#080d12',
-  tabBarBorder: '#00d8ff',
-  inactive: '#9fb1b9',
-  text: '#F5FAF8',
-  panel: '#101923',
+  accent: RACING_THEME.primary,
+  accentSoft: RACING_THEME.accentSoft,
+  tabBar: RACING_THEME.background,
+  tabBarBorder: RACING_THEME.primary,
+  inactive: RACING_THEME.textMuted,
+  text: RACING_THEME.text,
+  panel: RACING_THEME.background,
 };
 
 const routeLabelMap: Record<string, string> = {
@@ -141,14 +143,11 @@ function CustomTabBar({
             style={[
               styles.tabButton,
               isFocused && {
-                backgroundColor: '#b7d82b',
-                borderWidth: 2,
-                borderTopColor: '#efff96',
-                borderBottomColor: '#667a16',
-                borderLeftColor: '#94b421',
-                borderRightColor: '#94b421',
+                backgroundColor: RACING_THEME.primary,
+                borderWidth: 1,
+                borderColor: RACING_THEME.accent,
                 borderRadius: 7,
-                shadowColor: '#b7d82b',
+                shadowColor: RACING_THEME.primary,
                 shadowOpacity: 0.45,
                 shadowRadius: 8,
               },
@@ -159,18 +158,18 @@ function CustomTabBar({
               <Ionicons
                 name="arrow-up"
                 size={13}
-                color={isFocused ? '#000000' : APP_THEME.accent}
+                color={isFocused ? RACING_THEME.text : APP_THEME.accent}
               />
             )}
             <Ionicons
               name={routeIconMap[route.name] ?? 'ellipse'}
               size={20}
-              color={isFocused ? '#000000' : APP_THEME.inactive}
+              color={isFocused ? RACING_THEME.text : APP_THEME.inactive}
             />
             <Text
               style={[
                 styles.tabLabel,
-                { color: isFocused ? '#000000' : APP_THEME.inactive },
+                { color: isFocused ? RACING_THEME.text : APP_THEME.inactive },
               ]}
             >
               {routeLabelMap[route.name] ?? route.name}
@@ -185,7 +184,16 @@ function CustomTabBar({
 export default function TabLayout() {
   const { isTrial, trialInfo } = useSubscription();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const viewport = useWindowDimensions();
+  const { width, height } = useAppCanvasDimensions();
+  const canvasScale = Math.min(
+    viewport.width / width,
+    viewport.height / height,
+  );
+  const canvasOffsetX = (viewport.width - width * canvasScale) / 2;
+  const canvasOffsetY = (viewport.height - height * canvasScale) / 2;
+  const canvasTopInset = insets.top / canvasScale;
+  const canvasBottomInset = insets.bottom / canvasScale;
   const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
     TekoBold: require('../../assets/fonts/Teko-Bold.ttf'),
@@ -210,8 +218,12 @@ export default function TabLayout() {
     x: number;
     y: number;
   }) => {
-    setMeasuredGuideTarget(target);
-  }, []);
+    setMeasuredGuideTarget({
+      routeName: target.routeName,
+      x: (target.x - canvasOffsetX) / canvasScale,
+      y: (target.y - canvasOffsetY) / canvasScale,
+    });
+  }, [canvasOffsetX, canvasOffsetY, canvasScale]);
 
   useEffect(() => {
     if (fontError) {
@@ -266,8 +278,8 @@ export default function TabLayout() {
   const targetY = activeGuideTarget?.y ?? height * currentTutorialStep.target.y;
   const isTargetBelowCard = targetY > height / 2;
   const tutorialPlacement = isTargetBelowCard
-    ? { justifyContent: 'flex-start' as const, paddingTop: insets.top + 24 }
-    : { justifyContent: 'flex-end' as const, paddingBottom: insets.bottom + 100 };
+    ? { justifyContent: 'flex-start' as const, paddingTop: canvasTopInset + 24 }
+    : { justifyContent: 'flex-end' as const, paddingBottom: canvasBottomInset + 100 };
   const arrowStartX = tutorialCardLayout
     ? tutorialCardLayout.x + tutorialCardLayout.width / 2
     : targetX;
@@ -296,7 +308,7 @@ export default function TabLayout() {
       {/* Trial Banner */}
       {isTrial && trialInfo && (
         <View style={styles.trialBanner}>
-          <Ionicons name="time" size={16} color="#000000" />
+          <Ionicons name="time" size={16} color={RACING_THEME.text} />
           <Text style={styles.trialBannerText}>
             Free Trial: {trialInfo.trial_days_remaining?.toFixed(1)} days remaining
           </Text>
@@ -308,7 +320,7 @@ export default function TabLayout() {
           screenOptions={{
             headerShown: false,
             lazy: true,
-            sceneStyle: { backgroundColor: '#081116' },
+            sceneStyle: { backgroundColor: RACING_THEME.background },
             tabBarStyle: { display: 'none' },
             tabBarShowLabel: false,
           }}
@@ -378,7 +390,7 @@ export default function TabLayout() {
             <Path
               d={`M ${arrowStartX} ${arrowStartY} Q ${(arrowStartX + targetX) / 2} ${arrowCurveY} ${arrowHeadBaseX} ${arrowHeadBaseY}`}
               fill="none"
-              stroke="#D4F66E"
+              stroke={RACING_THEME.accent}
               strokeWidth="3"
               strokeDasharray="7,6"
               strokeLinecap="round"
@@ -387,13 +399,13 @@ export default function TabLayout() {
               cx={targetX}
               cy={targetY}
               r="22"
-              fill="rgba(166, 214, 8, 0.12)"
-              stroke="#D4F66E"
+              fill={RACING_THEME.primarySoft}
+              stroke={RACING_THEME.accent}
               strokeWidth="2"
             />
             <Polygon
               points={`${targetX},${targetY} ${arrowHeadBaseX + arrowHeadSideX},${arrowHeadBaseY + arrowHeadSideY} ${arrowHeadBaseX - arrowHeadSideX},${arrowHeadBaseY - arrowHeadSideY}`}
-              fill="#D4F66E"
+              fill={RACING_THEME.accent}
             />
           </Svg>
           <View
@@ -431,7 +443,7 @@ export default function TabLayout() {
               </View>
               <View style={styles.tutorialHeader}>
                 <View style={styles.tutorialIcon}>
-                  <Ionicons name={currentTutorialStep.icon} size={23} color="#A6D608" />
+                  <Ionicons name={currentTutorialStep.icon} size={23} color={RACING_THEME.primary} />
                 </View>
                 <View style={styles.tutorialHeading}>
                   <Text
@@ -449,7 +461,7 @@ export default function TabLayout() {
                   onPress={() => void finishTutorial()}
                   style={styles.tutorialCloseButton}
                 >
-                  <Ionicons name="close" size={20} color="#CED9D6" />
+                  <Ionicons name="close" size={20} color={RACING_THEME.textSecondary} />
                 </Pressable>
               </View>
               <Text
@@ -479,7 +491,7 @@ export default function TabLayout() {
                     onPress={() => setTutorialStep((step) => step - 1)}
                     style={styles.tutorialSecondaryButton}
                   >
-                    <Ionicons name="arrow-back" size={16} color="#F5FAF8" />
+                    <Ionicons name="arrow-back" size={16} color={RACING_THEME.text} />
                     <Text
                       style={[
                         styles.tutorialSecondaryText,
@@ -527,7 +539,7 @@ export default function TabLayout() {
                   <Ionicons
                     name={tutorialStep < TUTORIAL_STEPS.length - 1 ? 'arrow-forward' : 'checkmark'}
                     size={18}
-                    color="#000000"
+                    color={RACING_THEME.text}
                   />
                 </Pressable>
               </View>
@@ -561,7 +573,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -571,7 +583,7 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   trialBannerText: {
-    color: '#000000',
+    color: RACING_THEME.text,
     fontSize: 14,
     fontWeight: '600',
   },
@@ -579,12 +591,12 @@ const styles = StyleSheet.create({
     width: '100%',
     flexDirection: 'row',
     borderTopWidth: 2,
-    borderTopColor: '#00d8ff',
+    borderTopColor: RACING_THEME.primary,
     paddingTop: 6,
     paddingHorizontal: 4,
     justifyContent: 'space-around',
-    backgroundColor: '#080d12',
-    shadowColor: '#38bdf8',
+    backgroundColor: RACING_THEME.background,
+    shadowColor: RACING_THEME.primary,
     shadowOpacity: 0.32,
     shadowRadius: 10,
     elevation: 8,
@@ -599,15 +611,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
     paddingVertical: 4,
     borderWidth: 1,
-    borderTopColor: '#314c5a',
-    borderBottomColor: '#05090d',
-    borderLeftColor: '#1e3541',
-    borderRightColor: '#1e3541',
+    borderTopColor: RACING_THEME.borderSubtle,
+    borderBottomColor: RACING_THEME.borderSubtle,
+    borderLeftColor: RACING_THEME.borderSubtle,
+    borderRightColor: RACING_THEME.borderSubtle,
     borderRadius: 7,
-    backgroundColor: '#101923',
+    backgroundColor: RACING_THEME.background,
   },
   tabLabel: {
-    fontFamily: 'TekoBold',
+    fontFamily: RACING_FONT.display,
     fontSize: 14,
     fontStyle: 'italic',
     letterSpacing: 0.25,
@@ -635,9 +647,9 @@ const styles = StyleSheet.create({
     maxWidth: 560,
     flexGrow: 0,
     borderWidth: 1,
-    borderColor: '#A6D608',
+    borderColor: RACING_THEME.primary,
     borderRadius: 32,
-    backgroundColor: '#102027',
+    backgroundColor: RACING_THEME.surface,
     shadowColor: '#000000',
     shadowOpacity: 0.48,
     shadowRadius: 20,
@@ -656,13 +668,14 @@ const styles = StyleSheet.create({
   },
   tutorialMastheadText: {
     flex: 1,
-    color: '#A6D608',
+    color: RACING_THEME.primary,
+    fontFamily: RACING_FONT.display,
     fontSize: 26,
     fontWeight: '800',
     letterSpacing: 0,
   },
   tutorialStepCount: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 26,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
@@ -676,10 +689,10 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 8,
     borderRadius: 3,
-    backgroundColor: '#35515A',
+    backgroundColor: RACING_THEME.border,
   },
   tutorialProgressSegmentActive: {
-    backgroundColor: '#A6D608',
+    backgroundColor: RACING_THEME.primary,
   },
   tutorialHeader: {
     flexDirection: 'row',
@@ -693,8 +706,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(166, 214, 8, 0.45)',
-    backgroundColor: 'rgba(166, 214, 8, 0.12)',
+    borderColor: RACING_THEME.accentBorder,
+    backgroundColor: RACING_THEME.primarySoft,
   },
   tutorialHeading: {
     flex: 1,
@@ -705,17 +718,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 29,
-    backgroundColor: '#28434B',
+    backgroundColor: RACING_THEME.surfaceRaised,
   },
   tutorialTitle: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 48,
     fontWeight: '800',
     letterSpacing: 0,
   },
   tutorialDescription: {
     marginTop: 18,
-    color: '#E4EEEB',
+    color: RACING_THEME.textSecondary,
     fontSize: 32,
     fontWeight: '700',
     lineHeight: 40,
@@ -735,10 +749,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 18,
     borderRadius: 20,
-    backgroundColor: '#28434B',
+    backgroundColor: RACING_THEME.surfaceRaised,
   },
   tutorialSecondaryText: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 28,
     fontWeight: '800',
   },
@@ -753,19 +767,19 @@ const styles = StyleSheet.create({
     backgroundColor: APP_THEME.accent,
   },
   tutorialPrimaryText: {
-    color: '#000000',
+    color: RACING_THEME.text,
     fontSize: 29,
     fontWeight: '900',
   },
   tutorialError: {
     marginTop: 14,
-    color: '#FF7A86',
+    color: RACING_THEME.danger,
     fontSize: 18,
     lineHeight: 24,
   },
   guideTabButton: {
     borderWidth: 2,
-    borderColor: '#F5FAF8',
+    borderColor: RACING_THEME.text,
     paddingTop: 1,
   },
   tutorialCloseAnyway: {
@@ -773,6 +787,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   tutorialMotoFont: {
-    fontFamily: 'TekoBold',
+    fontFamily: RACING_FONT.display,
   },
 });

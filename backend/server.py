@@ -117,8 +117,8 @@ class JumpCalculationInput(BaseModel):
     ramp_height: float = Field(..., description="Ramp height in feet")
     ramp_angle: float = Field(..., description="Ramp angle in degrees")
     gap_distance: float = Field(..., description="Gap distance to clear in feet")
-    bike_weight: float = Field(..., gt=0, description="Dirt bike weight in pounds, or kilograms when unit_system is metric")
-    rider_weight: float = Field(..., gt=0, description="Rider body weight in pounds, or kilograms when unit_system is metric")
+    bike_weight: float = Field(..., description="Dirt bike weight in pounds, or kilograms when unit_system is metric")
+    rider_weight: float = Field(..., description="Rider body weight in pounds, or kilograms when unit_system is metric")
     landing_height: Optional[float] = Field(default=0, description="Landing ramp height difference in feet (negative if lower)")
     unit_system: Optional[str] = Field(default="imperial", description="Unit system: 'imperial' or 'metric'")
 
@@ -282,7 +282,7 @@ def generate_trajectory_points(
     for i in range(num_points + 1):
         t = (i / num_points) * total_time
         x = vx * t
-        y = vy * t - 0.5 * g * t * t
+        y = landing_height_diff_ft if i == num_points else vy * t - 0.5 * g * t * t
         points.append(TrajectoryPoint(x=round(x, 2), y=round(y, 2), time=round(t, 3)))
     
     return points
@@ -294,6 +294,13 @@ def calculate_jump_speed(
     landing_height_diff_ft: float = 0
 ) -> dict:
     """Calculate the required speed to clear a gap using projectile motion physics."""
+    if not all(math.isfinite(value) for value in (ramp_angle_deg, gap_distance_ft, landing_height_diff_ft)):
+        raise ValueError("Jump measurements must be finite numbers")
+    if ramp_angle_deg <= 0 or ramp_angle_deg >= 90:
+        raise ValueError("Ramp angle must be between 0 and 90 degrees")
+    if gap_distance_ft <= 0:
+        raise ValueError("Gap distance must be positive")
+
     g = 32.174  # ft/s²
     theta = math.radians(ramp_angle_deg)
     x = gap_distance_ft
@@ -304,13 +311,11 @@ def calculate_jump_speed(
     
     denominator = 2 * (cos_theta ** 2) * (x * tan_theta - y)
     
-    if denominator <= 0:
-        denominator = math.sin(2 * theta)
-        if denominator <= 0:
-            raise ValueError("Invalid angle: cannot compute trajectory")
-        v_fps = math.sqrt((x * g) / denominator)
-    else:
-        v_fps = math.sqrt((g * x * x) / denominator)
+    if not math.isfinite(denominator) or denominator <= 0:
+        raise ValueError(
+            "Landing height is unreachable for this ramp angle and gap distance."
+        )
+    v_fps = math.sqrt((g * x * x) / denominator)
     
     v_mph = v_fps * 0.681818
     v_kph = v_fps * 1.09728
@@ -320,7 +325,12 @@ def calculate_jump_speed(
     v_vertical = v_fps * math.sin(theta)
     max_height = (v_vertical ** 2) / (2 * g)
     
-    landing_v_fps = math.sqrt(v_fps ** 2 - 2 * g * y) if (v_fps ** 2 - 2 * g * y) > 0 else v_fps
+    landing_velocity_term = v_fps ** 2 - 2 * g * y
+    if not math.isfinite(landing_velocity_term) or landing_velocity_term <= 0:
+        raise ValueError(
+            "Landing height is unreachable for this ramp angle and gap distance."
+        )
+    landing_v_fps = math.sqrt(landing_velocity_term)
     landing_v_mph = landing_v_fps * 0.681818
     landing_v_kph = landing_v_fps * 1.09728
     
@@ -830,12 +840,32 @@ async def privacy_policy():
 async def calculate_jump(input_data: JumpCalculationInput):
     """Calculate the required speed to clear a gap on a dirt bike."""
     warnings = []
+
+    finite_values = (
+        input_data.ramp_height,
+        input_data.ramp_angle,
+        input_data.gap_distance,
+        input_data.bike_weight,
+        input_data.rider_weight,
+        input_data.landing_height if input_data.landing_height is not None else 0,
+    )
+    if not all(math.isfinite(value) for value in finite_values):
+        raise HTTPException(status_code=400, detail="Jump measurements and weights must be finite numbers")
+
+    if input_data.unit_system not in (None, "imperial", "metric"):
+        raise HTTPException(status_code=400, detail="Unit system must be imperial or metric")
     
     if input_data.ramp_angle <= 0 or input_data.ramp_angle >= 90:
         raise HTTPException(status_code=400, detail="Ramp angle must be between 0 and 90 degrees")
     
     if input_data.gap_distance <= 0:
         raise HTTPException(status_code=400, detail="Gap distance must be positive")
+
+    if input_data.ramp_height < 0:
+        raise HTTPException(status_code=400, detail="Ramp height cannot be negative")
+
+    if input_data.bike_weight <= 0 or input_data.rider_weight <= 0:
+        raise HTTPException(status_code=400, detail="Bike weight and rider weight must be positive")
     
     total_weight_lbs = input_data.bike_weight + input_data.rider_weight
     if input_data.unit_system == "metric":

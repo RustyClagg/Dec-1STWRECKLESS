@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
+import { RACING_THEME } from '@/lib/appTheme';
 
 export default function StartupScreen() {
   const router = useRouter();
@@ -69,7 +70,7 @@ export default function StartupScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#0B1118',
+    backgroundColor: RACING_THEME.background,
     alignItems: 'center',
     justifyContent: 'center',
   },

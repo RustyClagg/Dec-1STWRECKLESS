@@ -24,6 +24,7 @@ import {
   MapLocation,
 } from '@/lib/appSupport';
 import { useBeginnerGuideTarget } from '@/lib/BeginnerGuideContext';
+import { RACING_FONT, RACING_THEME } from '@/lib/appTheme';
 
 const SATELLITE_MAP_HTML = `<!doctype html>
 <html>
@@ -36,16 +37,16 @@ const SATELLITE_MAP_HTML = `<!doctype html>
       crossorigin=""
     />
     <style>
-      html, body, #map { width: 100%; height: 100%; margin: 0; background: #0F2026; }
+      html, body, #map { width: 100%; height: 100%; margin: 0; background: #0E1013; }
       .location-marker {
         display: flex;
         width: 28px;
         height: 28px;
         align-items: center;
         justify-content: center;
-        border: 2px solid #F5FAF8;
+        border: 2px solid #FFF8E8;
         border-radius: 50%;
-        color: #F5FAF8;
+        color: #FFF8E8;
         font: bold 12px sans-serif;
         box-shadow: 0 1px 5px rgba(0, 0, 0, .7);
       }
@@ -57,12 +58,12 @@ const SATELLITE_MAP_HTML = `<!doctype html>
         justify-content: center;
         border: 3px solid #FFFFFF;
         border-radius: 50%;
-        background: #E85D3F;
+        background: #F04452;
         color: #FFFFFF;
         font: bold 18px sans-serif;
         box-shadow: 0 1px 8px rgba(0, 0, 0, .9);
       }
-      .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #1B3038; color: #F5FAF8; }
+      .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #191B20; color: #FFF8E8; }
       .leaflet-control-attribution { font-size: 9px; }
       #map-error {
         display: none;
@@ -74,7 +75,7 @@ const SATELLITE_MAP_HTML = `<!doctype html>
         padding: 6px 10px;
         border-radius: 6px;
         background: rgba(11, 20, 24, .9);
-        color: #F5FAF8;
+        color: #FFF8E8;
         font: 12px sans-serif;
         white-space: nowrap;
       }
@@ -117,7 +118,7 @@ const SATELLITE_MAP_HTML = `<!doctype html>
 
         locations.forEach((location, index) => {
           if (focusedJump && focusedJump.id === location.id) return;
-          const color = location.is_shared ? '#8BD6A7' : '#A6D608';
+          const color = location.is_shared ? '#F04452' : '#D7192D';
           const icon = L.divIcon({
             className: '',
             html: '<div class="location-marker" style="background:' + color + '">' + (index + 1) + '</div>',
@@ -152,7 +153,7 @@ const SATELLITE_MAP_HTML = `<!doctype html>
         if (userLocation) {
           L.circleMarker([userLocation.latitude, userLocation.longitude], {
             radius: 8,
-            color: '#F5FAF8',
+            color: '#FFF8E8',
             weight: 2,
             fillColor: '#82B6FF',
             fillOpacity: 1
@@ -205,7 +206,7 @@ export default function MapScreen() {
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number }>({ lat: 39.8283, lng: -98.5795 }); // US center
   const [mapZoom, setMapZoom] = useState(4);
   const isMountedRef = useRef(true);
-  const mapWebViewRef = useRef<WebView>(null);
+  const mapWebViewRef = useRef<WebView<object>>(null);
   const isMapLoadedRef = useRef(false);
   const initialLocationDecisionMadeRef = useRef(false);
 
@@ -368,7 +369,7 @@ export default function MapScreen() {
         collapsable={false}
         style={styles.mapContainer}
       >
-        <WebView
+        <WebView<object>
           ref={mapWebViewRef}
           source={{ html: SATELLITE_MAP_HTML }}
           style={styles.mapWebView}
@@ -398,13 +399,13 @@ export default function MapScreen() {
             style={styles.mapControlButton}
             onPress={() => setMapZoom(Math.min(mapZoom + 1, 19))}
           >
-            <Ionicons name="add" size={20} color="#F5FAF8" />
+            <Ionicons name="add" size={20} color={RACING_THEME.text} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.mapControlButton}
             onPress={() => setMapZoom(Math.max(mapZoom - 1, 1))}
           >
-            <Ionicons name="remove" size={20} color="#F5FAF8" />
+            <Ionicons name="remove" size={20} color={RACING_THEME.text} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.mapControlButton}
@@ -420,11 +421,11 @@ export default function MapScreen() {
         {/* Legend */}
         <View style={styles.mapLegend}>
           <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#A6D608' }]} />
+            <View style={[styles.legendDot, { backgroundColor: RACING_THEME.primary }]} />
             <Text style={styles.legendText}>Private</Text>
           </View>
           <View style={styles.legendItem}>
-            <View style={[styles.legendDot, { backgroundColor: '#267A58' }]} />
+            <View style={[styles.legendDot, { backgroundColor: RACING_THEME.accent }]} />
             <Text style={styles.legendText}>Shared</Text>
           </View>
           <View style={styles.legendItem}>
@@ -451,7 +452,7 @@ export default function MapScreen() {
       }}
     >
       <View style={styles.locationCardHeader}>
-        <View style={[styles.locationNumber, { backgroundColor: loc.is_shared ? '#267A58' : '#A6D608' }]}>
+        <View style={[styles.locationNumber, { backgroundColor: loc.is_shared ? RACING_THEME.accent : RACING_THEME.primary }]}>
           <Text style={styles.locationNumberText}>{index + 1}</Text>
         </View>
         <View style={styles.locationInfo}>
@@ -462,22 +463,22 @@ export default function MapScreen() {
         </View>
         {loc.is_shared && (
           <View style={styles.sharedBadgeSmall}>
-            <Ionicons name="share-social" size={10} color="#F5FAF8" />
+            <Ionicons name="share-social" size={10} color={RACING_THEME.text} />
           </View>
         )}
       </View>
       
       <View style={styles.locationStats}>
         <View style={styles.locationStat}>
-          <Ionicons name="speedometer" size={14} color="#8BD6A7" />
+          <Ionicons name="speedometer" size={14} color={RACING_THEME.accent} />
           <Text style={styles.locationStatText}>{loc.required_speed_mph} mph</Text>
         </View>
         <View style={styles.locationStat}>
-          <Ionicons name="resize" size={14} color="#82B6FF" />
+          <Ionicons name="resize" size={14} color={RACING_THEME.accent} />
           <Text style={styles.locationStatText}>{loc.gap_distance} ft</Text>
         </View>
         <View style={styles.locationStat}>
-          <Ionicons name="trending-up" size={14} color="#A6D608" />
+          <Ionicons name="trending-up" size={14} color={RACING_THEME.accent} />
           <Text style={styles.locationStatText}>{loc.ramp_angle}°</Text>
         </View>
       </View>
@@ -502,7 +503,7 @@ export default function MapScreen() {
 
       {isLoading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#A6D608" />
+          <ActivityIndicator size="large" color={RACING_THEME.primary} />
           <Text style={styles.loadingText}>Loading map data...</Text>
         </View>
       ) : (
@@ -512,7 +513,7 @@ export default function MapScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor="#A6D608"
+              tintColor={RACING_THEME.primary}
             />
           }
         >
@@ -527,7 +528,7 @@ export default function MapScreen() {
             </View>
           ) : (
             <View style={styles.emptyContainer}>
-              <Ionicons name="map-outline" size={48} color="#52666C" />
+              <Ionicons name="map-outline" size={48} color={RACING_THEME.border} />
               <Text style={styles.emptyText}>No locations saved</Text>
               <Text style={styles.emptySubtext}>
                 Save a calculation with location enabled to see it on the map
@@ -549,7 +550,7 @@ export default function MapScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{selectedLocation?.name}</Text>
               <TouchableOpacity onPress={() => setSelectedLocation(null)}>
-                <Ionicons name="close" size={24} color="#F5FAF8" />
+                <Ionicons name="close" size={24} color={RACING_THEME.text} />
               </TouchableOpacity>
             </View>
 
@@ -559,7 +560,7 @@ export default function MapScreen() {
                   {/* Location */}
                   <View style={styles.modalSection}>
                     <View style={styles.modalSectionHeader}>
-                      <Ionicons name="location" size={18} color="#A6D608" />
+                      <Ionicons name="location" size={18} color={RACING_THEME.accent} />
                       <Text style={styles.modalSectionTitle}>Location</Text>
                     </View>
                     <Text style={styles.modalText}>
@@ -571,7 +572,7 @@ export default function MapScreen() {
                   {/* Jump Stats */}
                   <View style={styles.modalSection}>
                     <View style={styles.modalSectionHeader}>
-                      <Ionicons name="stats-chart" size={18} color="#A6D608" />
+                      <Ionicons name="stats-chart" size={18} color={RACING_THEME.accent} />
                       <Text style={styles.modalSectionTitle}>Jump Stats</Text>
                     </View>
                     <View style={styles.modalStatsGrid}>
@@ -594,7 +595,7 @@ export default function MapScreen() {
                   {selectedLocation.is_shared && selectedLocation.share_code && (
                     <View style={styles.modalSection}>
                       <View style={styles.modalSectionHeader}>
-                        <Ionicons name="share-social" size={18} color="#8BD6A7" />
+                        <Ionicons name="share-social" size={18} color={RACING_THEME.accent} />
                         <Text style={styles.modalSectionTitle}>Shared</Text>
                       </View>
                       <View style={styles.shareCodeDisplay}>
@@ -607,7 +608,7 @@ export default function MapScreen() {
                   {/* Date */}
                   <View style={styles.modalSection}>
                     <View style={styles.modalSectionHeader}>
-                      <Ionicons name="calendar" size={18} color="#C2D0CE" />
+                      <Ionicons name="calendar" size={18} color={RACING_THEME.textSecondary} />
                       <Text style={styles.modalSectionTitle}>Created</Text>
                     </View>
                     <Text style={styles.modalText}>{formatDate(selectedLocation.created_at)}</Text>
@@ -625,14 +626,14 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#071522',
+    backgroundColor: RACING_THEME.background,
   },
   header: {
     paddingHorizontal: 20,
     paddingVertical: 8,
-    backgroundColor: '#101E2C',
+    backgroundColor: RACING_THEME.background,
     borderBottomWidth: 2,
-    borderBottomColor: '#31566A',
+    borderBottomColor: RACING_THEME.borderSubtle,
   },
   headerLogo: {
     width: '92%',
@@ -642,11 +643,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
   },
   subtitle: {
     fontSize: 14,
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     marginTop: 4,
   },
   loadingContainer: {
@@ -655,7 +657,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     marginTop: 12,
   },
   emptyContainer: {
@@ -665,13 +667,13 @@ const styles = StyleSheet.create({
     padding: 40,
   },
   emptyText: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 18,
     marginTop: 16,
     fontWeight: '600',
   },
   emptySubtext: {
-    color: '#9AADB0',
+    color: RACING_THEME.textMuted,
     fontSize: 14,
     marginTop: 8,
     textAlign: 'center',
@@ -698,14 +700,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   mapControlButton: {
-    backgroundColor: '#28434B',
+    backgroundColor: RACING_THEME.surfaceRaised,
     width: 36,
     height: 36,
     borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#405C65',
+    borderColor: RACING_THEME.border,
   },
   mapLegend: {
     flexDirection: 'row',
@@ -724,7 +726,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   legendText: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 12,
   },
   locationsList: {
@@ -733,11 +735,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     marginBottom: 16,
+    fontFamily: RACING_FONT.display,
   },
   locationCard: {
-    backgroundColor: '#1B3038',
+    backgroundColor: RACING_THEME.surface,
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
@@ -745,7 +748,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   locationCardSelected: {
-    borderColor: '#A6D608',
+    borderColor: RACING_THEME.primary,
   },
   locationCardHeader: {
     flexDirection: 'row',
@@ -761,7 +764,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   locationNumberText: {
-    color: '#000000',
+    color: RACING_THEME.text,
     fontWeight: 'bold',
     fontSize: 12,
   },
@@ -769,17 +772,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   locationName: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 16,
     fontWeight: '600',
   },
   locationAddress: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 12,
     marginTop: 2,
   },
   sharedBadgeSmall: {
-    backgroundColor: '#267A58',
+    backgroundColor: RACING_THEME.primary,
     width: 20,
     height: 20,
     borderRadius: 10,
@@ -796,7 +799,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   locationStatText: {
-    color: '#CED9D6',
+    color: RACING_THEME.textSecondary,
     fontSize: 13,
   },
   // Modal styles
@@ -806,7 +809,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#1B3038',
+    backgroundColor: RACING_THEME.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '70%',
@@ -817,12 +820,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#405C65',
+    borderBottomColor: RACING_THEME.border,
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
   },
   modalBody: {
     padding: 20,
@@ -837,19 +841,19 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   modalSectionTitle: {
-    color: '#F5FAF8',
+    color: RACING_THEME.text,
     fontSize: 16,
     fontWeight: '600',
   },
   modalText: {
-    color: '#CED9D6',
+    color: RACING_THEME.textSecondary,
     fontSize: 14,
     lineHeight: 20,
   },
   modalStatsGrid: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    backgroundColor: '#28434B',
+    backgroundColor: RACING_THEME.surfaceRaised,
     borderRadius: 12,
     padding: 16,
   },
@@ -857,29 +861,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalStatValue: {
-    color: '#A6D608',
+    color: RACING_THEME.accent,
     fontSize: 24,
     fontWeight: 'bold',
   },
   modalStatLabel: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 12,
     marginTop: 4,
   },
   shareCodeDisplay: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#28434B',
+    backgroundColor: RACING_THEME.surfaceRaised,
     borderRadius: 10,
     padding: 12,
   },
   shareCodeLabel: {
-    color: '#C2D0CE',
+    color: RACING_THEME.textSecondary,
     fontSize: 14,
     marginRight: 8,
   },
   shareCodeValue: {
-    color: '#8BD6A7',
+    color: RACING_THEME.accent,
     fontSize: 18,
     fontWeight: 'bold',
     letterSpacing: 1,

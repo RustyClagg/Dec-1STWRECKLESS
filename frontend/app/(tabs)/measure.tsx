@@ -15,7 +15,6 @@ import {
   Text,
   TouchableOpacity,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -23,6 +22,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Accelerometer } from 'expo-sensors';
 import * as ImagePicker from 'expo-image-picker';
 import Svg, { Circle, Line } from 'react-native-svg';
+import { useAppCanvasDimensions } from '@/lib/appCanvas';
+import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
 
 const CREDIT_CARD_WIDTH_INCHES = 3.37;
 
@@ -51,7 +52,7 @@ interface MeasureScreenProps {
 
 const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
   function MeasureScreen({ onUseMeasurements, onCompleteMeasurements }, ref) {
-    const { width } = useWindowDimensions();
+  const { width } = useAppCanvasDimensions();
     const isCompactPhone = width < 430;
     const photoContentWidth = Math.max(0, width - (isCompactPhone ? 36 : 64));
 
@@ -261,16 +262,16 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
       return (
         <Svg width={photoContentWidth} height={displayHeight} style={styles.svgOverlay}>
           {cardPoints.map((point, index) => (
-            <Circle key={`card-${index}`} cx={point.x} cy={point.y} r={8} fill="#F04452" stroke="#FFFFFF" strokeWidth={2} />
+            <Circle key={`card-${index}`} cx={point.x} cy={point.y} r={8} fill={RACING_THEME.accent} stroke={RACING_THEME.text} strokeWidth={2} />
           ))}
           {cardPoints.length === 2 && (
-            <Line x1={cardPoints[0].x} y1={cardPoints[0].y} x2={cardPoints[1].x} y2={cardPoints[1].y} stroke="#F04452" strokeWidth={3} />
+            <Line x1={cardPoints[0].x} y1={cardPoints[0].y} x2={cardPoints[1].x} y2={cardPoints[1].y} stroke={RACING_THEME.accent} strokeWidth={3} />
           )}
           {measurePoints.map((point, index) => (
-            <Circle key={`point-${index}`} cx={point.x} cy={point.y} r={8} fill="#D7192D" stroke="#FFFFFF" strokeWidth={2} />
+            <Circle key={`point-${index}`} cx={point.x} cy={point.y} r={8} fill={RACING_THEME.primary} stroke={RACING_THEME.text} strokeWidth={2} />
           ))}
           {measurePoints.length === 2 && (
-            <Line x1={measurePoints[0].x} y1={measurePoints[0].y} x2={measurePoints[1].x} y2={measurePoints[1].y} stroke="#D7192D" strokeWidth={3} strokeDasharray="7,5" />
+            <Line x1={measurePoints[0].x} y1={measurePoints[0].y} x2={measurePoints[1].x} y2={measurePoints[1].y} stroke={RACING_THEME.primary} strokeWidth={3} strokeDasharray="7,5" />
           )}
         </Svg>
       );
@@ -313,7 +314,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
                 <View key={detail.title} style={[styles.stepItem, index === step && styles.stepItemActive]}>
                   <View style={[styles.stepDot, complete && styles.stepDotComplete]}>
                     {complete ? (
-                      <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                      <Ionicons name="checkmark" size={14} color={RACING_THEME.text} />
                     ) : (
                       <Text style={styles.stepNumber}>{index + 1}</Text>
                     )}
@@ -329,7 +330,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
           <View style={styles.measurementCard}>
             <View style={styles.cardHeading}>
               <View style={styles.cardIcon}>
-                <Ionicons name={stepDetails[step].icon} size={24} color="#FFF8E8" />
+                <Ionicons name={stepDetails[step].icon} size={24} color={RACING_THEME.text} />
               </View>
               <View style={styles.cardHeadingCopy}>
                 <Text style={styles.cardTitle}>{stepDetails[step].title}</Text>
@@ -353,7 +354,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
                       disabled={!angleStable}
                       accessibilityRole="button"
                     >
-                      <Ionicons name="checkmark-circle" size={22} color="#FFFFFF" />
+                      <Ionicons name="checkmark-circle" size={22} color={RACING_THEME.text} />
                       <Text style={styles.primaryButtonText}>Confirm Angle</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.secondaryButton} onPress={stopAngleMeasurement} accessibilityRole="button">
@@ -363,7 +364,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
                 ) : (
                   <>
                     <View style={styles.angleGauge}>
-                      <Ionicons name="phone-portrait-outline" size={58} color="#F04452" />
+                      <Ionicons name="phone-portrait-outline" size={58} color={RACING_THEME.accent} />
                       <Text style={styles.angleHint}>{measurements.rampAngle !== null ? `${measurements.rampAngle}° saved` : 'Ready to measure'}</Text>
                     </View>
                     <TouchableOpacity
@@ -372,7 +373,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
                       disabled={Platform.OS === 'web'}
                       accessibilityRole="button"
                     >
-                      <Ionicons name="compass" size={22} color="#FFFFFF" />
+                      <Ionicons name="compass" size={22} color={RACING_THEME.text} />
                       <Text style={styles.primaryButtonText}>
                         {Platform.OS === 'web' ? 'Mobile app only' : 'Measure Angle'}
                       </Text>
@@ -385,12 +386,12 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
                 {!image ? (
                   <View style={styles.emptyPhoto}>
                     <View style={styles.cameraIcon}>
-                      <Ionicons name="camera" size={34} color="#F04452" />
+                      <Ionicons name="camera" size={34} color={RACING_THEME.accent} />
                     </View>
                     <Text style={styles.emptyPhotoTitle}>Add a jump photo</Text>
                     <Text style={styles.emptyPhotoText}>Keep a standard credit card in the frame for scale.</Text>
                     <TouchableOpacity style={styles.primaryButton} onPress={pickImage} accessibilityRole="button">
-                      <Ionicons name="camera" size={22} color="#FFFFFF" />
+                      <Ionicons name="camera" size={22} color={RACING_THEME.text} />
                       <Text style={styles.primaryButtonText}>Take Photo</Text>
                     </TouchableOpacity>
                   </View>
@@ -432,7 +433,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
                     )}
 
                     <TouchableOpacity style={styles.retakeButton} onPress={resetPhoto} accessibilityRole="button">
-                      <Ionicons name="refresh" size={18} color="#F04452" />
+                      <Ionicons name="refresh" size={18} color={RACING_THEME.accent} />
                       <Text style={styles.retakeButtonText}>Retake Photo</Text>
                     </TouchableOpacity>
                   </>
@@ -444,7 +445,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
           <View style={styles.navigationRow}>
             {step > 0 ? (
               <TouchableOpacity style={styles.backButton} onPress={backStep} accessibilityRole="button">
-                <Ionicons name="arrow-back" size={20} color="#E5E5E5" />
+                <Ionicons name="arrow-back" size={20} color={RACING_THEME.textSecondary} />
                 <Text style={styles.backButtonText}>Back</Text>
               </TouchableOpacity>
             ) : (
@@ -457,7 +458,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
               accessibilityRole="button"
             >
               <Text style={styles.nextButtonText}>{step === 3 ? 'Use Measurements' : 'Next'}</Text>
-              <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+              <Ionicons name="arrow-forward" size={20} color={RACING_THEME.text} />
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -471,7 +472,7 @@ export default MeasureScreen;
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0E1013',
+    backgroundColor: RACING_THEME.background,
   },
   scrollView: {
     flex: 1,
@@ -493,13 +494,13 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   eyebrow: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.8,
   },
   progressText: {
-    color: '#FFF8E8',
+    color: RACING_THEME.text,
     fontSize: 20,
     fontWeight: '800',
     marginTop: 3,
@@ -508,14 +509,14 @@ const styles = StyleSheet.create({
     width: 120,
     height: 7,
     borderRadius: 4,
-    backgroundColor: '#33363B',
+    backgroundColor: RACING_THEME.borderSubtle,
     overflow: 'hidden',
     marginBottom: 5,
   },
   progressFill: {
     height: '100%',
     borderRadius: 4,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
   },
   stepRail: {
     flexDirection: 'row',
@@ -535,16 +536,16 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 16,
     borderWidth: 2,
-    borderColor: '#667684',
+    borderColor: RACING_THEME.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepDotComplete: {
-    backgroundColor: '#D7192D',
-    borderColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
+    borderColor: RACING_THEME.primary,
   },
   stepNumber: {
-    color: '#FFF8E8',
+    color: RACING_THEME.text,
     fontSize: 13,
     fontWeight: '900',
   },
@@ -555,7 +556,7 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
   stepLabelActive: {
-    color: '#FFF8E8',
+    color: RACING_THEME.text,
   },
   measurementCard: {
     flex: 1,
@@ -563,8 +564,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#191B20',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#565B64',
-    borderTopColor: '#F04452',
+    borderColor: RACING_THEME.border,
+    borderTopColor: RACING_THEME.accent,
     borderTopWidth: 3,
     padding: 16,
   },
@@ -578,7 +579,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -586,8 +587,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   cardTitle: {
-    color: '#FFF8E8',
-    fontFamily: 'TekoBold',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 24,
     fontWeight: '900',
     fontStyle: 'italic',
@@ -608,15 +609,15 @@ const styles = StyleSheet.create({
     height: 210,
     borderRadius: 105,
     borderWidth: 9,
-    borderColor: '#D7192D',
+    borderColor: RACING_THEME.primary,
     backgroundColor: '#111316',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 18,
   },
   angleValue: {
-    color: '#FFF8E8',
-    fontFamily: 'TekoBold',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 52,
     fontWeight: '900',
     fontStyle: 'italic',
@@ -627,10 +628,10 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   angleStatusStable: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
   },
   angleHint: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
     fontSize: 16,
     fontWeight: '800',
     marginTop: 12,
@@ -643,20 +644,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 9,
     borderRadius: 32,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
     borderWidth: 3,
-    borderColor: '#F1ECEC',
-    borderTopColor: '#FF7A84',
+    borderColor: RACING_THEME.text,
+    borderTopColor: RACING_THEME.danger,
     borderBottomColor: '#690B17',
     paddingHorizontal: 18,
-    shadowColor: '#D7192D',
+    shadowColor: RACING_THEME.primary,
     shadowOpacity: 0.4,
     shadowRadius: 8,
     elevation: 4,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
-    fontFamily: 'TekoBold',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 17,
     fontWeight: '900',
     fontStyle: 'italic',
@@ -670,7 +671,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   secondaryButtonText: {
-    color: '#E5E5E5',
+    color: RACING_THEME.textSecondary,
     fontSize: 15,
     fontWeight: '800',
   },
@@ -693,7 +694,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   emptyPhotoTitle: {
-    color: '#FFF8E8',
+    color: RACING_THEME.text,
     fontSize: 21,
     fontWeight: '900',
   },
@@ -731,14 +732,14 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: '#667684',
+    backgroundColor: RACING_THEME.border,
   },
   statusDotComplete: {
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
   },
   statusText: {
     flex: 1,
-    color: '#FFF8E8',
+    color: RACING_THEME.text,
     fontSize: 12,
     lineHeight: 17,
   },
@@ -746,21 +747,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
     borderWidth: 1,
-    borderColor: '#F1ECEC',
+    borderColor: RACING_THEME.text,
     borderRadius: 12,
     marginTop: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   resultChipLabel: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 13,
     fontWeight: '800',
   },
   resultChipValue: {
-    color: '#FFFFFF',
+    color: RACING_THEME.text,
     fontSize: 22,
     fontWeight: '900',
   },
@@ -772,7 +773,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   retakeButtonText: {
-    color: '#F04452',
+    color: RACING_THEME.accent,
     fontSize: 14,
     fontWeight: '800',
   },
@@ -790,7 +791,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   backButtonText: {
-    color: '#E5E5E5',
+    color: RACING_THEME.textSecondary,
     fontSize: 16,
     fontWeight: '900',
   },
@@ -802,13 +803,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 9,
     borderRadius: 32,
-    backgroundColor: '#D7192D',
+    backgroundColor: RACING_THEME.primary,
     borderWidth: 3,
-    borderColor: '#F1ECEC',
-    borderTopColor: '#FF7A84',
+    borderColor: RACING_THEME.text,
+    borderTopColor: RACING_THEME.danger,
     borderBottomColor: '#690B17',
     paddingHorizontal: 16,
-    shadowColor: '#D7192D',
+    shadowColor: RACING_THEME.primary,
     shadowOpacity: 0.4,
     shadowRadius: 8,
     elevation: 4,
@@ -817,8 +818,8 @@ const styles = StyleSheet.create({
     opacity: 0.38,
   },
   nextButtonText: {
-    color: '#FFFFFF',
-    fontFamily: 'TekoBold',
+    color: RACING_THEME.text,
+    fontFamily: RACING_FONT.display,
     fontSize: 16,
     fontWeight: '900',
     fontStyle: 'italic',

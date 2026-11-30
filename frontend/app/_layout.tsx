@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef, createContext, useContext } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, useSegments } from 'expo-router';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  APP_CANVAS_HEIGHT,
+  APP_CANVAS_WIDTH,
+  AppCanvasProvider,
+} from '@/lib/appCanvas';
 import {
   fetchJsonWithBackend,
   getDeviceId,
@@ -33,6 +39,8 @@ export const SubscriptionContext = createContext<SubscriptionContextType>({
 export const useSubscription = () => useContext(SubscriptionContext);
 
 export default function RootLayout() {
+  const segments = useSegments();
+  const { width, height } = useWindowDimensions();
   const [isSubscribed, setIsSubscribed] = useState(!isPaywallEnabled);
   const [isLoading, setIsLoading] = useState(isPaywallEnabled);
   const [deviceId, setDeviceId] = useState('');
@@ -124,6 +132,12 @@ export default function RootLayout() {
     setIsSubscribed(value);
     setIsTrial(false);
   }, []);
+  const isSplashScreen = segments.length === 1 && segments[0] === 'index';
+  const uiScale = isSplashScreen
+    ? 1
+    : Math.min(width / APP_CANVAS_WIDTH, height / APP_CANVAS_HEIGHT);
+  const frameWidth = isSplashScreen ? width : APP_CANVAS_WIDTH;
+  const frameHeight = isSplashScreen ? height : APP_CANVAS_HEIGHT;
 
   return (
     <SubscriptionContext.Provider value={{ 
@@ -136,13 +150,34 @@ export default function RootLayout() {
       checkSubscription,
       setSubscribed 
     }}>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="paywall" />
-        <Stack.Screen name="payment-success" />
-        <Stack.Screen name="payment-cancel" />
-      </Stack>
+      <AppCanvasProvider>
+        <View style={styles.appViewport}>
+          <View
+            style={{
+              width: frameWidth,
+              height: frameHeight,
+              transform: [{ scale: uiScale }],
+            }}
+          >
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="index" />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="paywall" />
+              <Stack.Screen name="payment-success" />
+              <Stack.Screen name="payment-cancel" />
+            </Stack>
+          </View>
+        </View>
+      </AppCanvasProvider>
     </SubscriptionContext.Provider>
   );
 }
+
+const styles = StyleSheet.create({
+  appViewport: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+});
