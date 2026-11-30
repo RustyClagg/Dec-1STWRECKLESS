@@ -13,6 +13,7 @@ import {
   Modal,
   Share,
   Image,
+  ImageBackground,
   Linking,
   useWindowDimensions,
 } from 'react-native';
@@ -63,6 +64,98 @@ import {
 const MeasureScreen = lazy(() =>
   import('./measure').then((module) => ({ default: module.default }))
 );
+
+interface VerticalSliderProps {
+  accessibilityLabel: string;
+  minimumValue: number;
+  maximumValue: number;
+  step: number;
+  value: number;
+  onValueChange: (value: number) => void;
+  testID: string;
+}
+
+function VerticalSlider({
+  accessibilityLabel,
+  minimumValue,
+  maximumValue,
+  step,
+  value,
+  onValueChange,
+  testID,
+}: VerticalSliderProps) {
+  const trackRef = useRef<View>(null);
+  const bounds = useRef({ top: 0, height: 0 });
+  const latestProps = useRef({ minimumValue, maximumValue, step, onValueChange });
+
+  useEffect(() => {
+    latestProps.current = { minimumValue, maximumValue, step, onValueChange };
+  }, [minimumValue, maximumValue, step, onValueChange]);
+
+  const updateValueAt = useCallback((pageY: number) => {
+    const { top, height } = bounds.current;
+    const usableHeight = height - 40;
+    if (usableHeight <= 0) {
+      return;
+    }
+
+    const { minimumValue, maximumValue, step, onValueChange } = latestProps.current;
+    const progress = Math.max(0, Math.min(1, (top + height - 20 - pageY) / usableHeight));
+    const rawValue = minimumValue + progress * (maximumValue - minimumValue);
+    const steppedValue = minimumValue + Math.round((rawValue - minimumValue) / step) * step;
+    onValueChange(Number(steppedValue.toFixed(4)));
+  }, []);
+
+  const progress =
+    maximumValue === minimumValue
+      ? 0
+      : Math.max(0, Math.min(1, (value - minimumValue) / (maximumValue - minimumValue)));
+
+  const handleAccessibilityAction = (event: { nativeEvent: { actionName: string } }) => {
+    const direction = event.nativeEvent.actionName === 'increment' ? 1 : -1;
+    const nextValue = Math.max(
+      minimumValue,
+      Math.min(maximumValue, value + direction * step)
+    );
+    onValueChange(Number(nextValue.toFixed(4)));
+  };
+
+  return (
+    <View
+      ref={trackRef}
+      onLayout={() => {
+        trackRef.current?.measureInWindow((_x, top, _width, height) => {
+          bounds.current = { top, height };
+        });
+      }}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderGrant={(event) => {
+        trackRef.current?.measureInWindow((_x, top, _width, height) => {
+          bounds.current = { top, height };
+          updateValueAt(event.nativeEvent.pageY);
+        });
+      }}
+      onResponderMove={(event) => updateValueAt(event.nativeEvent.pageY)}
+      onResponderTerminationRequest={() => false}
+      accessibilityRole="adjustable"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityValue={{ min: minimumValue, max: maximumValue, now: value }}
+      accessibilityActions={[
+        { name: 'increment', label: 'Increase value' },
+        { name: 'decrement', label: 'Decrease value' },
+      ]}
+      onAccessibilityAction={handleAccessibilityAction}
+      style={styles.verticalSliderTrackArea}
+      testID={testID}
+    >
+      <View pointerEvents="none" style={styles.verticalSliderTrack}>
+        <View style={[styles.verticalSliderFill, { height: `${progress * 100}%` }]} />
+        <View style={[styles.verticalSliderThumb, { bottom: `${progress * 100}%` }]} />
+      </View>
+    </View>
+  );
+}
 
 export default function Index() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -793,8 +886,6 @@ export default function Index() {
   const distanceUnit = useMetric ? 'm' : 'ft';
   const weightUnit = useMetric ? 'kg' : 'lbs';
   const speedUnit = useMetric ? 'km/h' : 'mph';
-  const resultDistanceUnit = result?.input_data.unit_system === 'metric' ? 'm' : 'ft';
-  const resultWeightUnit = result?.input_data.unit_system === 'metric' ? 'kg' : 'lbs';
   const inputSteps = [
     {
       key: 'rampHeight',
@@ -848,8 +939,8 @@ export default function Index() {
     },
     {
       key: 'bikeWeight',
-      title: 'Bike Weight',
-      label: `Bike Weight (${weightUnit})`,
+      title: 'Dirt Bike Weight',
+      label: `Dirt Bike Weight (${weightUnit})`,
       value: bikeWeight,
       onChangeText: setBikeWeight,
       placeholder: useMetric ? 'e.g., 100' : 'e.g., 220',
@@ -862,8 +953,8 @@ export default function Index() {
     },
     {
       key: 'riderWeight',
-      title: 'Body Weight',
-      label: `Body Weight (${weightUnit})`,
+      title: 'Rider Weight',
+      label: `Rider Weight (${weightUnit})`,
       value: riderWeight,
       onChangeText: setRiderWeight,
       placeholder: useMetric ? 'e.g., 75' : 'e.g., 165',
@@ -874,6 +965,7 @@ export default function Index() {
     },
   ];
   const currentInputStep = inputSteps[inputStep];
+  const isGapDistanceStep = currentInputStep.key === 'gapDistance';
   const isFinalInputStep = inputStep === inputSteps.length - 1;
   const currentSlider = (() => {
     switch (currentInputStep.key) {
@@ -958,6 +1050,8 @@ export default function Index() {
     }
   })();
   const isSliderStep = currentSlider !== null;
+  const showManualOverview = inputStep < 3;
+
   const advanceInputStep = () => {
     if (!currentInputStep) {
       return;
@@ -1002,9 +1096,7 @@ export default function Index() {
   const renderTrajectory = () => {
     if (!result || !result.trajectory_points || result.trajectory_points.length === 0) return null;
 
-    const svgWidth = isWideLayout
-      ? Math.max((windowWidth - 140) / 2, 220)
-      : Math.max(windowWidth - 102, 220);
+    const svgWidth = Math.max(windowWidth - 102, 220);
     const svgHeight = 228;
     const plotLeft = 46;
     const plotRight = 12;
@@ -1098,24 +1190,41 @@ export default function Index() {
       <View style={styles.trajectoryContainer}>
         <View style={styles.trajectoryHeader}>
           <Text style={styles.trajectoryTitle}>
-            <Ionicons name="analytics" size={18} color="#F04452" /> Flight Trajectory Simulator
+            <Ionicons name="analytics" size={18} color="#82B6FF" /> Flight Simulator
           </Text>
           <TouchableOpacity onPress={replayAnimation} style={styles.replayButton}>
-            <Ionicons name="refresh-circle" size={24} color="#F04452" />
+            <Ionicons name="refresh-circle" size={24} color="#A6D608" />
             <Text style={styles.replayText}>Run again</Text>
           </TouchableOpacity>
         </View>
 
+        <View style={styles.simulationSpeedPanel}>
+          <View style={styles.simulationSpeedCard}>
+            <Text style={styles.simulationSpeedLabel}>REQUIRED SPEED</Text>
+            <Text style={styles.simulationSpeedValue}>
+              {useMetric ? result.required_speed_kph : result.required_speed_mph}
+              <Text style={styles.simulationSpeedUnit}> {speedUnit}</Text>
+            </Text>
+          </View>
+          <View style={styles.simulationSpeedCard}>
+            <Text style={styles.simulationSpeedLabel}>RECOMMENDED SPEED</Text>
+            <Text style={styles.simulationSpeedValue}>
+              {useMetric ? result.safety_speed_kph : result.safety_speed_mph}
+              <Text style={styles.simulationSpeedUnit}> {speedUnit}</Text>
+            </Text>
+          </View>
+        </View>
+
         <Svg width={svgWidth} height={svgHeight} style={styles.svg}>
-          <SvgRect x="0" y="0" width={svgWidth} height={svgHeight} rx="10" fill="#15171B" />
+          <SvgRect x="0" y="0" width={svgWidth} height={svgHeight} rx="10" fill="#091720" />
           <Path
             d={`M ${transformX(0)} ${transformY(0)} L ${transformX(rampLength)} ${transformY(0)} L ${transformX(rampLength)} ${svgHeight - plotBottom} L ${transformX(0)} ${svgHeight - plotBottom} Z`}
-            fill="#35171C"
+            fill="#18332C"
             opacity={0.65}
           />
           <Path
             d={`M ${transformX(landingX)} ${transformY(landingWorldY)} L ${transformX(landingRampEndX)} ${transformY(landingRampEndY)} L ${transformX(landingRampEndX)} ${svgHeight - plotBottom} L ${transformX(landingX)} ${svgHeight - plotBottom} Z`}
-            fill="#252124"
+            fill="#173329"
             opacity={0.65}
           />
           {[0, 1, 2, 3, 4].map((tick) => {
@@ -1188,7 +1297,7 @@ export default function Index() {
           {/* Takeoff ramp */}
           <Polygon
             points={`${transformX(0)},${transformY(0)} ${transformX(rampLength)},${transformY(visibleRampHeight)} ${transformX(rampLength)},${transformY(0)}`}
-            fill="#7B1723"
+            fill="#A6D608"
             opacity={0.28}
           />
           <Line
@@ -1196,7 +1305,7 @@ export default function Index() {
             y1={transformY(0)}
             x2={transformX(rampLength)}
             y2={transformY(visibleRampHeight)}
-            stroke="#F04452"
+            stroke="#D4F66E"
             strokeWidth="4"
           />
           <Line
@@ -1204,7 +1313,7 @@ export default function Index() {
             y1={transformY(0) - 7}
             x2={transformX(rampLength) - 3}
             y2={transformY(visibleRampHeight) + 2}
-            stroke="#F04452"
+            stroke="#D4F66E"
             strokeWidth="1"
             opacity={0.7}
           />
@@ -1214,13 +1323,13 @@ export default function Index() {
             y1={transformY(landingWorldY)}
             x2={transformX(landingRampEndX)}
             y2={transformY(landingRampEndY)}
-            stroke="#BFC4CB"
+            stroke="#8BD6A7"
             strokeWidth="4"
           />
           <SvgText
             x={transformX(rampLength)}
             y={Math.max(plotTop + 10, transformY(visibleRampHeight) - 7)}
-            fill="#F04452"
+            fill="#D4F66E"
             fontSize="8"
             fontWeight="700"
             textAnchor="middle"
@@ -1230,7 +1339,7 @@ export default function Index() {
           <SvgText
             x={transformX(landingX) + 2}
             y={Math.max(plotTop + 10, transformY(landingWorldY) - 7)}
-            fill="#D8DADD"
+            fill="#8BD6A7"
             fontSize="8"
             fontWeight="700"
             textAnchor="middle"
@@ -1276,7 +1385,7 @@ export default function Index() {
 
           <Path
             d={pathData}
-            stroke="#AEB4BD"
+            stroke="#4AAEFF"
             strokeWidth="2.5"
             fill="none"
             strokeLinecap="round"
@@ -1285,7 +1394,7 @@ export default function Index() {
 
           <Path
             d={animatedPath}
-            stroke="#F04452"
+            stroke="#D4F66E"
             strokeWidth="3"
             fill="none"
             strokeLinecap="round"
@@ -1296,7 +1405,7 @@ export default function Index() {
             y1={transformY(apexPoint.y)}
             x2={transformX(apexPoint.x)}
             y2={transformY(visibleRampHeight)}
-            stroke="#F04452"
+            stroke="#C5A7FF"
             strokeWidth="1"
             strokeDasharray="3,4"
             opacity={0.8}
@@ -1305,12 +1414,12 @@ export default function Index() {
             cx={transformX(apexPoint.x)}
             cy={transformY(apexPoint.y)}
             r="3.5"
-            fill="#F04452"
+            fill="#C5A7FF"
           />
           <SvgText
             x={transformX(apexPoint.x) + 7}
             y={Math.max(plotTop + 9, transformY(apexPoint.y) - 6)}
-            fill="#F4F4F4"
+            fill="#D9C7FF"
             fontSize="8"
             fontWeight="700"
           >
@@ -1341,21 +1450,21 @@ export default function Index() {
           <G
             transform={`translate(${transformX(currentPoint.x)} ${transformY(currentPoint.y)}) rotate(${bikeAngleDegrees})`}
           >
-            <Circle cx="-11" cy="2" r="4.3" fill="#111316" stroke="#F04452" strokeWidth="1.7" />
-            <Circle cx="11" cy="2" r="4.3" fill="#111316" stroke="#F04452" strokeWidth="1.7" />
+            <Circle cx="-11" cy="2" r="4.3" fill="#091720" stroke="#D4F66E" strokeWidth="1.7" />
+            <Circle cx="11" cy="2" r="4.3" fill="#091720" stroke="#D4F66E" strokeWidth="1.7" />
             <Circle cx="-11" cy="2" r="1" fill="#91A7B0" />
             <Circle cx="11" cy="2" r="1" fill="#91A7B0" />
             <Path
               d="M -11 2 L -4 -4 L 4 2 L -11 2 M -4 -4 L 1 -5 L 11 2 M 4 2 L 7 -5 L 10 -7 M -5 -5 L -8 -7"
               fill="none"
-              stroke="#F04452"
+              stroke="#F18A24"
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
             <Path
               d="M -2 -5 L 2 -6 L 5 -4 L 1 -2 Z"
-              fill="#D7192D"
+              fill="#82B6FF"
               stroke="#DCE8EF"
               strokeWidth="0.7"
             />
@@ -1367,8 +1476,8 @@ export default function Index() {
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            <Circle cx="-5" cy="-14" r="3.1" fill="#D7192D" stroke="#F5FAF8" strokeWidth="0.8" />
-            <Path d="M -8 -14 Q -6 -19 -1 -16 L -2 -13 Z" fill="#D7192D" stroke="#F5FAF8" strokeWidth="0.7" />
+            <Circle cx="-5" cy="-14" r="3.1" fill="#F18A24" stroke="#F5FAF8" strokeWidth="0.8" />
+            <Path d="M -8 -14 Q -6 -19 -1 -16 L -2 -13 Z" fill="#F18A24" stroke="#F5FAF8" strokeWidth="0.7" />
           </G>
         </Svg>
 
@@ -1385,11 +1494,11 @@ export default function Index() {
 
         <View style={styles.legendContainer}>
           <View style={styles.legendItem}>
-            <View style={[styles.legendColor, { backgroundColor: '#F04452' }]} />
+            <View style={[styles.legendColor, { backgroundColor: '#A6D608' }]} />
             <Text style={styles.legendText}>Ramp</Text>
           </View>
           <View style={styles.legendItem}>
-            <View style={[styles.legendColor, { backgroundColor: '#BFC4CB' }]} />
+            <View style={[styles.legendColor, { backgroundColor: '#267A58' }]} />
             <Text style={styles.legendText}>Landing</Text>
           </View>
           <View style={styles.legendItem}>
@@ -1428,11 +1537,8 @@ export default function Index() {
       <StatusBar style="light" />
       <View pointerEvents="none" style={styles.logoWatermarkContainer}>
         <Image
-          source={require('../../assets/images/wreckless-racing-logo.jpeg')}
-          style={[
-            styles.logoWatermark,
-            inputMethod === 'manual' && styles.logoWatermarkProminent,
-          ]}
+          source={require('../../assets/images/wreckless-jump-calculator.jpeg')}
+          style={styles.logoWatermark}
           resizeMode="cover"
           accessibilityIgnoresInvertColors
         />
@@ -1447,11 +1553,14 @@ export default function Index() {
           style={[
             styles.sloganHeader,
             isCompactPhone && styles.compactSloganHeader,
+            showManualOverview &&
+              inputMethod === 'manual' &&
+              styles.manualOverviewHeaderHidden,
           ]}
         >
           <View style={styles.sloganCopy}>
             <Image
-              source={require('../../assets/images/wreckless-racing-logo.jpeg')}
+              source={require('../../assets/images/wreckless-jump-calculator.jpeg')}
               style={[styles.headerLogo, isCompactPhone && styles.compactHeaderLogo]}
               resizeMode="contain"
               accessible
@@ -1465,7 +1574,7 @@ export default function Index() {
             onPress={startBeginnerGuide}
             style={styles.instructionsButton}
           >
-            <Ionicons name="help-circle-outline" size={16} color="#F04452" />
+            <Ionicons name="help-circle-outline" size={16} color="#A6D608" />
           </TouchableOpacity>
         </View>
         <View
@@ -1565,51 +1674,151 @@ export default function Index() {
             styles.scrollContent,
             isWideLayout && styles.wideScrollContent,
             isCompactPhone && styles.compactScrollContent,
-            styles.manualWizardScrollContent,
-            styles.manualWizardScrollTransparent,
           ]}
           showsVerticalScrollIndicator={false}
         >
+          {showManualOverview ? (
+            <View style={styles.manualOverview}>
+              <ImageBackground
+                source={require('../../assets/images/manual-jump-background.webp')}
+                resizeMode="cover"
+                style={styles.manualRampPhoto}
+                imageStyle={styles.manualRampPhotoImage}
+              >
+                <View style={styles.manualRampShade} />
+
+                <View style={styles.manualRampHeightPanel}>
+                  <Text style={styles.manualSliderTitle}>Ramp Height</Text>
+                  <Text style={styles.manualSliderValue}>
+                    {rampHeight ? Number(rampHeight).toFixed(useMetric ? 1 : 0) : '23'} {distanceUnit}
+                  </Text>
+                  <View style={styles.verticalSliderContainer}>
+                    <VerticalSlider
+                      accessibilityLabel="Ramp height"
+                      minimumValue={0}
+                      maximumValue={useMetric ? 10 : 30}
+                      step={useMetric ? 0.1 : 1}
+                      value={Math.min(
+                        useMetric ? 10 : 30,
+                        Math.max(0, Number.parseFloat(rampHeight) || 0)
+                      )}
+                      onValueChange={(value) =>
+                        setRampHeight(value.toFixed(useMetric ? 1 : 0))
+                      }
+                      testID="rampHeight-overview-slider"
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.manualGapPanel}>
+                  <Text style={styles.manualSliderTitle}>Gap Distance</Text>
+                  <Text style={styles.manualGapValue}>
+                    {gapDistance ? Number(gapDistance).toFixed(useMetric ? 1 : 0) : '23'} {distanceUnit}
+                  </Text>
+                  <Slider
+                    accessibilityLabel="Gap distance"
+                    minimumValue={0}
+                    maximumValue={useMetric ? 30 : 100}
+                    step={useMetric ? 0.1 : 1}
+                    value={Math.min(
+                      useMetric ? 30 : 100,
+                      Math.max(0, Number.parseFloat(gapDistance) || 0)
+                    )}
+                    onValueChange={(value) =>
+                      setGapDistance(value.toFixed(useMetric ? 1 : 0))
+                    }
+                    minimumTrackTintColor="#D4F66E"
+                    maximumTrackTintColor="#35515A"
+                    thumbTintColor="#D4F66E"
+                    thumbSize={28}
+                    style={styles.manualHorizontalSlider}
+                    testID="gapDistance-overview-slider"
+                  />
+                </View>
+
+                <View style={styles.manualLandingPanel}>
+                  <Text style={styles.manualSliderTitle}>Landing</Text>
+                  <Text style={styles.manualSliderValue}>
+                    {landingHeight
+                      ? `${Number(landingHeight) > 0 ? '+' : ''}${Number(landingHeight).toFixed(useMetric ? 1 : 0)}`
+                      : '23'} {distanceUnit}
+                  </Text>
+                  <View style={styles.verticalSliderContainer}>
+                    <VerticalSlider
+                      accessibilityLabel="Landing height difference"
+                      minimumValue={useMetric ? -10 : -30}
+                      maximumValue={useMetric ? 10 : 30}
+                      step={useMetric ? 0.1 : 1}
+                      value={Math.min(
+                        useMetric ? 10 : 30,
+                        Math.max(
+                          useMetric ? -10 : -30,
+                            Number.parseFloat(landingHeight) || 0
+                        )
+                      )}
+                      onValueChange={(value) =>
+                        setLandingHeight(value.toFixed(useMetric ? 1 : 0))
+                      }
+                      testID="landingHeight-overview-slider"
+                    />
+                  </View>
+                </View>
+              </ImageBackground>
+
+              <View style={styles.manualOverviewActions}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={clearForm}
+                  style={styles.inputWizardResetButton}
+                >
+                  <Ionicons name="refresh" size={16} color="#A8B5C4" />
+                  <Text style={styles.inputWizardResetText}>Reset Fields</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Next, enter ramp angle"
+                  onPress={() => setInputStep(3)}
+                  disabled={isLoading}
+                  style={styles.manualNextButton}
+                >
+                  <Text style={styles.inputWizardNextText}>Next</Text>
+                  <Ionicons name="arrow-forward" size={20} color="#D4F66E" />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
           <View style={styles.inputWizard}>
-              <View style={styles.manualWizardHeading}>
-                <View style={styles.manualWizardProgressTrack}>
+              <View style={styles.inputWizardProgress}>
+                <Text style={styles.inputWizardStepText}>
+                  Step {inputStep + 1} of {inputSteps.length}
+                </Text>
+                <View
+                  accessibilityRole="progressbar"
+                  accessibilityValue={{ min: 1, max: inputSteps.length, now: inputStep + 1 }}
+                  style={styles.inputWizardProgressTrack}
+                >
                   <View
-                    accessibilityRole="progressbar"
-                    accessibilityValue={{ min: 1, max: inputSteps.length, now: inputStep + 1 }}
                     style={[
-                      styles.manualWizardProgressFill,
+                      styles.inputWizardProgressFill,
                       { width: `${((inputStep + 1) / inputSteps.length) * 100}%` },
                     ]}
                   />
                 </View>
               </View>
 
-              <View style={styles.inputWizardProgress}>
-                {inputSteps.map((step, index) => (
-                  <View
-                    key={step.key}
-                    style={[
-                      styles.manualWizardStepMark,
-                      index <= inputStep && styles.manualWizardStepMarkActive,
-                    ]}
-                  />
-                ))}
-              </View>
-
               <View
                 style={[
                   styles.inputWizardCard,
                   isSliderStep && styles.inputSliderCard,
-                  styles.inputWizardCardTransparent,
                 ]}
               >
-                <View style={styles.manualWizardIcon}>
-                  <Ionicons name={currentInputStep.icon} size={26} color="#FFF8E8" />
-                </View>
+                <Ionicons name={currentInputStep.icon} size={30} color="#A6D608" />
                 <Text style={styles.inputWizardTitle}>{currentInputStep.title}</Text>
-                <Text style={styles.inputWizardDescription}>
-                  {currentInputStep.required ? 'Required for your calculation' : 'Optional measurement'}
-                </Text>
+                {!isSliderStep && (
+                  <Text style={styles.inputWizardDescription}>
+                    {currentInputStep.required ? 'Required for your calculation' : 'Optional'}
+                  </Text>
+                )}
                 <Text style={styles.inputWizardLabel}>
                   {currentInputStep.label}
                   {currentInputStep.required && <Text style={styles.required}> *</Text>}
@@ -1628,16 +1837,16 @@ export default function Index() {
                             max: currentSlider.max,
                             now: currentSlider.value,
                           }}
-                          maximumTrackTintColor="#526573"
+                          maximumTrackTintColor="#35515A"
                           maximumValue={currentSlider.max}
-                          minimumTrackTintColor="#D7192D"
+                          minimumTrackTintColor="#A6D608"
                           minimumValue={currentSlider.min}
                           onValueChange={currentSlider.onValueChange}
                           step={currentSlider.step}
                           style={styles.inputSlider}
                           testID={`${currentInputStep.key}-slider`}
                           thumbSize={28}
-                          thumbTintColor="#EF3340"
+                          thumbTintColor="#D4F66E"
                           value={currentSlider.value}
                         />
                         <View style={styles.inputSliderRange}>
@@ -1649,6 +1858,24 @@ export default function Index() {
                           </Text>
                         </View>
                       </View>
+                      {isGapDistanceStep && (
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel="Submit jump calculation"
+                          onPress={() => void calculateSpeed()}
+                          disabled={isLoading}
+                          style={[styles.inputWizardNextButton, styles.gapSliderSubmitButton]}
+                        >
+                          {isLoading ? (
+                            <ActivityIndicator color="#07111E" />
+                          ) : (
+                            <>
+                              <Text style={styles.inputWizardNextText}>Calculate</Text>
+                              <Ionicons name="calculator" size={20} color="#D4F66E" />
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </View>
                 ) : (
@@ -1685,7 +1912,7 @@ export default function Index() {
                     }}
                     style={styles.inputWizardBackButton}
                   >
-                    <Ionicons name="arrow-back" size={18} color="#E5E5E5" />
+                    <Ionicons name="arrow-back" size={18} color="#C2D0CE" />
                     <Text style={styles.inputWizardBackText}>Back</Text>
                   </TouchableOpacity>
                 ) : (
@@ -1696,36 +1923,39 @@ export default function Index() {
                   onPress={clearForm}
                   style={styles.inputWizardResetButton}
                 >
-                  <Ionicons name="refresh" size={16} color="#F04452" />
+                  <Ionicons name="refresh" size={16} color="#A8B5C4" />
                   <Text style={styles.inputWizardResetText}>Reset Fields</Text>
                 </TouchableOpacity>
               </View>
 
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isFinalInputStep ? 'Calculate jump and show results' : 'Next input'
-                }
-                onPress={isFinalInputStep ? () => void calculateSpeed() : advanceInputStep}
-                disabled={isLoading}
-                style={styles.inputWizardNextButton}
-              >
-                {isLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <>
-                    <Text style={styles.inputWizardNextText}>
-                      {isFinalInputStep ? 'Calculate' : 'Next'}
-                    </Text>
-                    <Ionicons
-                      name={isFinalInputStep ? 'calculator' : 'arrow-forward'}
-                      size={20}
-                      color="#FFFFFF"
-                    />
-                  </>
-                )}
-              </TouchableOpacity>
+              {!isGapDistanceStep && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isFinalInputStep ? 'Calculate jump and show results' : 'Next input'
+                  }
+                  onPress={isFinalInputStep ? () => void calculateSpeed() : advanceInputStep}
+                  disabled={isLoading}
+                  style={styles.inputWizardNextButton}
+                >
+                  {isLoading ? (
+                    <ActivityIndicator color="#07111E" />
+                  ) : (
+                    <>
+                      <Text style={styles.inputWizardNextText}>
+                        {isFinalInputStep ? 'Calculate' : 'Next'}
+                      </Text>
+                      <Ionicons
+                        name={isFinalInputStep ? 'calculator' : 'arrow-forward'}
+                        size={20}
+                        color="#D4F66E"
+                      />
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
           </View>
+          )}
 
           {/* Results page */}
           <Modal
@@ -1739,12 +1969,7 @@ export default function Index() {
             }}
           >
             <SafeAreaView style={styles.resultsPage}>
-              <View
-                style={[
-                  styles.resultsPageHeader,
-                  isCompactPhone && styles.compactResultsPageHeader,
-                ]}
-              >
+              <View style={styles.resultsPageHeader}>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel="Back to jump calculator"
@@ -1758,11 +1983,8 @@ export default function Index() {
                   <Ionicons name="arrow-back" size={22} color="#F5FAF8" />
                 </TouchableOpacity>
                 <Image
-                  source={require('../../assets/images/wreckless-racing-logo.jpeg')}
-                  style={[
-                    styles.resultsPageLogo,
-                    isCompactPhone && styles.compactResultsPageLogo,
-                  ]}
+                  source={require('../../assets/images/wreckless-results-logo.jpeg')}
+                  style={styles.resultsPageLogo}
                   resizeMode="contain"
                   accessible
                   accessibilityLabel="Wreck-Less Results logo"
@@ -1778,81 +2000,20 @@ export default function Index() {
             <View style={styles.resultsContainer}>
               <View style={styles.resultsHeader}>
                 <Text style={styles.resultsTitle}>
-                  <Ionicons name="checkmark-circle" size={22} color="#F04452" /> Results
+                  <Ionicons name="checkmark-circle" size={22} color="#8BD6A7" /> Results
                 </Text>
                 <View style={styles.resultActions}>
                   <TouchableOpacity onPress={handleQuickShare} style={styles.actionButton}>
-                    <Ionicons name="share-social" size={20} color="#FFFFFF" />
+                    <Ionicons name="share-social" size={20} color="#82B6FF" />
                   </TouchableOpacity>
                   <TouchableOpacity onPress={openSaveModal} style={styles.actionButton}>
-                    <Ionicons name="bookmark" size={20} color="#F04452" />
+                    <Ionicons name="bookmark" size={20} color="#A6D608" />
                   </TouchableOpacity>
                 </View>
               </View>
 
-              <View style={[styles.resultsDashboard, isWideLayout && styles.resultsDashboardWide]}>
-                <View style={styles.resultsSpeedColumn}>
-                  <View style={[styles.resultsSpeedRow, isWideLayout && styles.resultsSpeedRowWide]}>
-                    <View style={styles.resultsSpeedCard}>
-                      <Text style={styles.resultsSpeedLabel}>Required Speed</Text>
-                      <Text style={styles.resultsSpeedValue}>
-                        {useMetric ? result.required_speed_kph : result.required_speed_mph} {speedUnit}
-                      </Text>
-                    </View>
-                    <View style={[styles.resultsSpeedCard, styles.resultsRecommendedCard]}>
-                      <Text style={styles.resultsSpeedLabel}>Recommended Speed</Text>
-                      <Text style={styles.resultsSpeedValue}>
-                        {useMetric ? result.safety_speed_kph : result.safety_speed_mph} {speedUnit}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.resultsDetailsColumn}>
-                  {/* Trajectory Visualization */}
-                  {renderTrajectory()}
-                  <View style={styles.parametersPanel}>
-                    <Text style={styles.parametersHeading}>Parameters Breakdown</Text>
-                    <View style={styles.parametersGrid}>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Gap</Text>
-                        <Text style={styles.parameterValue}>
-                          {Number(result.input_data.gap_distance).toFixed(1)} {resultDistanceUnit}
-                        </Text>
-                      </View>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Landing Height</Text>
-                        <Text style={styles.parameterValue}>
-                          {Number(result.input_data.landing_height || 0).toFixed(1)} {resultDistanceUnit}
-                        </Text>
-                      </View>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Ramp Height</Text>
-                        <Text style={styles.parameterValue}>
-                          {Number(result.input_data.ramp_height || 0).toFixed(1)} {resultDistanceUnit}
-                        </Text>
-                      </View>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Body Weight</Text>
-                        <Text style={styles.parameterValue}>
-                          {Number(result.input_data.rider_weight).toFixed(0)} {resultWeightUnit}
-                        </Text>
-                      </View>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Ramp Angle</Text>
-                        <Text style={styles.parameterValue}>{result.input_data.ramp_angle}°</Text>
-                      </View>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Bike Weight</Text>
-                        <Text style={styles.parameterValue}>
-                          {Number(result.input_data.bike_weight).toFixed(0)} {resultWeightUnit}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-              </View>
-
+              {/* Trajectory Visualization */}
+              {renderTrajectory()}
               <View style={styles.resultsControlsRow}>
                 <TouchableOpacity
                   accessibilityRole="button"
@@ -1870,7 +2031,7 @@ export default function Index() {
                   <Ionicons
                     name={isPacingActive ? 'volume-mute' : 'volume-high'}
                     size={22}
-                    color="#FFFFFF"
+                    color="#07111E"
                   />
                   <Text style={styles.pacingButtonText}>Speed Guidance</Text>
                 </TouchableOpacity>
@@ -1899,16 +2060,30 @@ export default function Index() {
                 onPress={() => setShowBreakdown((visible) => !visible)}
                 style={styles.breakdownButton}
               >
-                <Ionicons name={showBreakdown ? 'chevron-up' : 'analytics'} size={20} color="#FFFFFF" />
+                <Ionicons name={showBreakdown ? 'chevron-up' : 'analytics'} size={20} color="#07111E" />
                 <Text style={styles.breakdownButtonText}>
-                  {showBreakdown ? 'Hide Flight Metrics' : 'Additional Flight Metrics'}
+                  {showBreakdown ? 'Hide Breakdown' : 'Break Down'}
                 </Text>
               </TouchableOpacity>
 
               {showBreakdown && (
                 <View style={styles.statsGrid}>
                   <View style={styles.statCard}>
-                    <Ionicons name="arrow-up" size={20} color="#F04452" />
+                    <Ionicons name="speedometer" size={20} color="#D4F66E" />
+                    <Text style={styles.statValue}>
+                      {useMetric ? result.required_speed_kph : result.required_speed_mph} {speedUnit}
+                    </Text>
+                    <Text style={styles.statLabel}>Required Speed</Text>
+                  </View>
+                  <View style={styles.statCard}>
+                    <Ionicons name="shield-checkmark" size={20} color="#D4F66E" />
+                    <Text style={styles.statValue}>
+                      {useMetric ? result.safety_speed_kph : result.safety_speed_mph} {speedUnit}
+                    </Text>
+                    <Text style={styles.statLabel}>Recommended Speed</Text>
+                  </View>
+                  <View style={styles.statCard}>
+                    <Ionicons name="arrow-up" size={20} color="#B79CFF" />
                     <Text style={styles.statValue}>
                       {useMetric ? result.max_height_meters : result.max_height_feet}
                       {useMetric ? 'm' : 'ft'}
@@ -1916,7 +2091,7 @@ export default function Index() {
                     <Text style={styles.statLabel}>Max Height</Text>
                   </View>
                   <View style={styles.statCard}>
-                    <Ionicons name="arrow-down" size={20} color="#F4F4F4" />
+                    <Ionicons name="arrow-down" size={20} color="#FF7A86" />
                     <Text style={styles.statValue}>
                       {useMetric ? result.landing_velocity_kph : result.landing_velocity_mph}
                       {speedUnit}
@@ -1924,7 +2099,7 @@ export default function Index() {
                     <Text style={styles.statLabel}>Landing Speed</Text>
                   </View>
                   <View style={styles.statCard}>
-                    <Ionicons name="fitness" size={20} color="#F04452" />
+                    <Ionicons name="fitness" size={20} color="#8BD6A7" />
                     <Text style={styles.statValue}>
                       {useMetric ? result.total_weight_kg : result.total_weight_lbs}
                       {weightUnit}
@@ -1932,7 +2107,7 @@ export default function Index() {
                     <Text style={styles.statLabel}>Total Weight</Text>
                   </View>
                   <View style={styles.statCard}>
-                    <Ionicons name="time" size={20} color="#F4F4F4" />
+                    <Ionicons name="time" size={20} color="#82B6FF" />
                     <Text style={styles.statValue}>{result.flight_time_seconds}s</Text>
                     <Text style={styles.statLabel}>Flight Time</Text>
                   </View>
@@ -1952,19 +2127,6 @@ export default function Index() {
                   ))}
                 </View>
               )}
-
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Back to jump calculator"
-                onPress={() => {
-                  stopPacing();
-                  setShowResultsPage(false);
-                  setResult(null);
-                }}
-                style={styles.resultsBackCta}
-              >
-                <Text style={styles.resultsBackCtaText}>Back</Text>
-              </TouchableOpacity>
 
             </View>
                 )}
@@ -2006,7 +2168,7 @@ export default function Index() {
 
         {inputMethod === 'measure' && (
           <View style={styles.measureContent}>
-            <Suspense fallback={<ActivityIndicator color="#D7192D" />}>
+            <Suspense fallback={<ActivityIndicator color="#A6D608" />}>
               <MeasureScreen
                 ref={measureScreenRef}
                 onUseMeasurements={applyMeasurements}
@@ -2016,7 +2178,7 @@ export default function Index() {
           </View>
         )}
         <View style={styles.disclaimerFooter}>
-          <Ionicons name="information-circle" size={16} color="#F04452" />
+          <Ionicons name="information-circle" size={16} color="#A6D608" />
           <Text style={styles.disclaimerText}>
             Physics estimates assume ideal conditions. Wind, terrain, setup, and rider technique affect real jumps. Always ride within your limits.
           </Text>
@@ -2197,7 +2359,7 @@ export default function Index() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0E1013',
+    backgroundColor: 'transparent',
   },
   keyboardView: {
     flex: 1,
@@ -2205,26 +2367,26 @@ const styles = StyleSheet.create({
   sloganHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 96,
+    minHeight: 68,
     paddingVertical: 4,
     paddingHorizontal: 10,
     backgroundColor: 'transparent',
   },
   compactSloganHeader: {
-    minHeight: 84,
+    minHeight: 58,
     paddingHorizontal: 8,
   },
   sloganCopy: {
     flex: 1,
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
   headerLogo: {
-    width: 190,
-    height: 108,
+    width: 210,
+    height: 60,
   },
   compactHeaderLogo: {
-    width: 166,
-    height: 94,
+    width: 180,
+    height: 52,
   },
   instructionsButton: {
     width: 36,
@@ -2233,7 +2395,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'transparent',
-    shadowColor: '#D7192D',
+    shadowColor: '#A6D608',
     shadowOpacity: 0.55,
     shadowRadius: 8,
   },
@@ -2244,7 +2406,10 @@ const styles = StyleSheet.create({
     textAlign: 'left',
   },
   brandName: {
-    color: '#F04452',
+    color: '#A6D608',
+  },
+  manualOverviewHeaderHidden: {
+    display: 'none',
   },
   controlsRow: {
     flexDirection: 'row',
@@ -2294,7 +2459,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   inputMethodTextActive: {
-    color: '#F04452',
+    color: '#D4F66E',
+    textShadowColor: '#A6D608',
+    textShadowRadius: 10,
   },
   inputMethodContent: {
     flex: 1,
@@ -2320,13 +2487,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingBottom: 16,
   },
-  manualWizardScrollContent: {
-    flexGrow: 1,
-    backgroundColor: '#111316',
-  },
-  manualWizardScrollTransparent: {
-    backgroundColor: 'transparent',
-  },
   wideScrollView: {
     flex: 1,
   },
@@ -2345,10 +2505,7 @@ const styles = StyleSheet.create({
   logoWatermark: {
     width: '100%',
     height: '100%',
-    opacity: 0.06,
-  },
-  logoWatermarkProminent: {
-    opacity: 0.18,
+    opacity: 0.34,
   },
   title: {
     fontSize: 26,
@@ -2406,125 +2563,258 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   toggleTextActive: {
-    color: '#F04452',
+    color: '#D4F66E',
+    textShadowColor: '#A6D608',
+    textShadowRadius: 8,
   },
   formContainer: {
     gap: 10,
     marginBottom: 6,
   },
+  manualOverview: {
+    flex: 1,
+    gap: 12,
+    paddingVertical: 8,
+    overflow: 'hidden',
+    borderRadius: 12,
+  },
+  manualRampPhoto: {
+    flex: 1,
+    minHeight: 430,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  manualRampPhotoImage: {
+    borderRadius: 12,
+  },
+  manualRampShade: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(5, 12, 16, 0.18)',
+  },
+  manualRampHeightPanel: {
+    position: 'absolute',
+    left: 10,
+    top: 18,
+    width: 112,
+    minHeight: 300,
+    alignItems: 'center',
+    paddingTop: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(8, 17, 22, 0.82)',
+  },
+  verticalSliderContainer: {
+    width: 112,
+    height: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verticalSliderTrackArea: {
+    width: '100%',
+    height: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verticalSliderTrack: {
+    position: 'relative',
+    width: 8,
+    height: 180,
+    borderRadius: 4,
+    backgroundColor: '#35515A',
+  },
+  verticalSliderFill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 4,
+    backgroundColor: '#D4F66E',
+  },
+  verticalSliderThumb: {
+    position: 'absolute',
+    left: -10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#F3FFB0',
+    backgroundColor: '#D4F66E',
+    transform: [{ translateY: 14 }],
+  },
+  manualGapPanel: {
+    position: 'absolute',
+    left: 126,
+    right: 126,
+    top: 18,
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(8, 17, 22, 0.88)',
+  },
+  manualHorizontalSlider: {
+    width: '100%',
+    minHeight: 44,
+  },
+  manualLandingPanel: {
+    position: 'absolute',
+    right: 10,
+    top: 18,
+    width: 112,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(8, 17, 22, 0.82)',
+  },
+  manualSliderTitle: {
+    color: '#0B1118',
+    fontFamily: 'TekoBold',
+    fontSize: 26,
+    fontStyle: 'italic',
+    textShadowColor: '#FFFFFF',
+    textShadowRadius: 3,
+  },
+  manualSliderValue: {
+    color: '#0B1118',
+    fontFamily: 'TekoBold',
+    fontSize: 28,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    textShadowColor: '#FFFFFF',
+    textShadowRadius: 4,
+  },
+  manualGapValue: {
+    color: '#0B1118',
+    fontFamily: 'TekoBold',
+    fontSize: 30,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    textShadowColor: '#FFFFFF',
+    textShadowRadius: 4,
+  },
+  manualSlider: {
+    width: '100%',
+    minHeight: 44,
+  },
+  manualOverviewActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    zIndex: 3,
+    backgroundColor: '#081116',
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderTopWidth: 2,
+    borderTopColor: '#A6D608',
+  },
+  manualNextButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minWidth: 150,
+    minHeight: 56,
+    borderRadius: 12,
+    backgroundColor: '#A6D608',
+    borderWidth: 2,
+    borderTopColor: '#DFFF64',
+    borderBottomColor: '#607900',
+    borderLeftColor: '#8FB200',
+    borderRightColor: '#8FB200',
+  },
   inputWizard: {
     flex: 1,
-    gap: 14,
-    paddingTop: 12,
-    paddingBottom: 20,
-  },
-  manualWizardHeading: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  manualWizardProgressTrack: {
-    width: 120,
-    height: 7,
-    marginBottom: 5,
-    overflow: 'hidden',
-    borderRadius: 4,
-    backgroundColor: '#33363B',
-  },
-  manualWizardProgressFill: {
-    height: '100%',
-    borderRadius: 4,
-    backgroundColor: '#D7192D',
-  },
-  manualWizardStepMark: {
-    flex: 1,
-    height: 4,
-    borderRadius: 3,
-    backgroundColor: '#383B41',
-  },
-  manualWizardStepMarkActive: {
-    backgroundColor: '#E11D32',
+    gap: 10,
+    paddingTop: 6,
+    paddingBottom: 16,
   },
   inputWizardProgress: {
-    flexDirection: 'row',
-    gap: 6,
+    gap: 8,
+  },
+  inputWizardStepText: {
+    color: '#c2d1d8',
+    fontFamily: 'TekoBold',
+    fontSize: 17,
+    fontStyle: 'italic',
+    letterSpacing: 0.8,
+    textAlign: 'center',
+  },
+  inputWizardProgressTrack: {
+    height: 4,
+    overflow: 'hidden',
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  inputWizardProgressFill: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: '#b7d82b',
+    shadowColor: '#b7d82b',
+    shadowOpacity: 0.8,
+    shadowRadius: 6,
   },
   inputWizardCard: {
     flex: 1,
-    minHeight: 330,
+    minHeight: 250,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#191B20',
-    borderWidth: 1,
-    borderColor: '#565B64',
-    borderTopColor: '#F04452',
-    borderTopWidth: 3,
-    borderRadius: 18,
-    shadowColor: '#000000',
-    shadowOpacity: 0.38,
-    shadowRadius: 10,
-    elevation: 3,
-    paddingHorizontal: 18,
-    paddingVertical: 20,
-  },
-  inputWizardCardTransparent: {
     backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderTopWidth: 0,
-    shadowOpacity: 0,
-    elevation: 0,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
   inputSliderCard: {
-    minHeight: 330,
-  },
-  manualWizardIcon: {
-    width: 52,
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 17,
-    backgroundColor: '#D7192D',
-    borderWidth: 1,
-    borderColor: '#F04452',
+    minHeight: 0,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
   },
   inputWizardTitle: {
-    marginTop: 12,
-    color: '#FFF8E8',
+    marginTop: 4,
+    color: '#F5FAF8',
     fontFamily: 'TekoBold',
-    fontSize: 28,
-    fontWeight: '900',
+    fontSize: 34,
     fontStyle: 'italic',
+    letterSpacing: 1,
     textAlign: 'center',
   },
   inputWizardDescription: {
     marginTop: 5,
-    marginBottom: 22,
-    color: '#BCC7CB',
-    fontSize: 14,
+    marginBottom: 26,
+    color: '#98acb4',
+    fontFamily: 'TekoBold',
+    fontSize: 16,
+    fontStyle: 'italic',
   },
   inputWizardLabel: {
     alignSelf: 'stretch',
     marginBottom: 8,
-    color: '#FFF8E8',
+    color: '#d5e2e7',
     fontFamily: 'TekoBold',
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 19,
+    fontStyle: 'italic',
+    letterSpacing: 0.5,
   },
   inputWizardInput: {
     alignSelf: 'stretch',
-    minHeight: 68,
-    backgroundColor: '#101114',
-    borderRadius: 12,
+    minHeight: 60,
+    backgroundColor: '#071019',
+    borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 12,
     fontFamily: 'TekoBold',
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#FFF8E8',
+    fontSize: 34,
+    fontStyle: 'italic',
+    color: '#dff8ff',
     textAlign: 'center',
-    borderWidth: 1,
-    borderColor: '#D7192D',
+    borderWidth: 2,
+    borderTopColor: '#73dfff',
+    borderBottomColor: '#b7d82b',
+    borderLeftColor: '#3b89a4',
+    borderRightColor: '#3b89a4',
+    shadowColor: '#00d8ff',
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
   },
   inputSliderContainer: {
     alignSelf: 'stretch',
@@ -2539,10 +2829,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   inputSliderValue: {
-    color: '#F04452',
+    color: '#dff56b',
     fontFamily: 'TekoBold',
-    fontSize: 42,
-    fontWeight: '900',
+    fontSize: 44,
     fontStyle: 'italic',
     fontVariant: ['tabular-nums'],
     textAlign: 'center',
@@ -2558,14 +2847,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   inputSliderRangeText: {
-    color: '#AAB7BE',
+    color: '#9AADB0',
     fontSize: 12,
     fontWeight: '700',
   },
   inputWizardHelper: {
     alignSelf: 'stretch',
     marginTop: 10,
-    color: '#BCC7CB',
+    color: '#9AADB0',
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
@@ -2584,7 +2873,7 @@ const styles = StyleSheet.create({
     paddingRight: 12,
   },
   inputWizardBackText: {
-    color: '#E5E5E5',
+    color: '#C2D0CE',
     fontSize: 16,
     fontWeight: '700',
   },
@@ -2596,29 +2885,24 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
   },
   inputWizardResetText: {
-    color: '#F04452',
-    fontSize: 14,
-    fontWeight: '800',
+    color: '#c3d0d5',
+    fontFamily: 'TekoBold',
+    fontSize: 18,
+    fontStyle: 'italic',
   },
   inputWizardNextButton: {
-    minHeight: 56,
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
-    backgroundColor: '#D7192D',
-    borderWidth: 3,
-    borderColor: '#F1ECEC',
-    borderTopColor: '#FF7A84',
-    borderBottomColor: '#690B17',
-    borderRadius: 32,
+    gap: 10,
+    backgroundColor: 'transparent',
     paddingHorizontal: 18,
-    paddingVertical: 12,
-    marginBottom: 4,
-    shadowColor: '#D7192D',
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 4,
+    paddingVertical: 10,
+    marginBottom: 8,
+    shadowColor: '#A6D608',
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
   },
   gapSliderSubmitButton: {
     flexShrink: 0,
@@ -2629,11 +2913,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   inputWizardNextText: {
-    color: '#FFFFFF',
+    color: '#D4F66E',
     fontFamily: 'TekoBold',
-    fontSize: 17,
-    fontWeight: '900',
+    fontSize: 28,
     fontStyle: 'italic',
+    letterSpacing: 1,
+    textShadowColor: '#A6D608',
+    textShadowRadius: 8,
   },
   wideFormContainer: {
     gap: 6,
@@ -2695,7 +2981,7 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   required: {
-    color: '#F04452',
+    color: '#A6D608',
   },
   optional: {
     color: '#9AADB0',
@@ -2718,15 +3004,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   inputFocused: {
-    borderColor: '#D7192D',
-    shadowColor: '#D7192D',
+    borderColor: '#A6D608',
+    shadowColor: '#A6D608',
     shadowOpacity: 0.42,
     shadowRadius: 7,
     elevation: 3,
   },
   requiredInput: {
-    borderColor: '#D7192D',
-    shadowColor: '#D7192D',
+    borderColor: '#A6D608',
+    shadowColor: '#A6D608',
     shadowOpacity: 0.22,
     shadowRadius: 5,
     elevation: 2,
@@ -2819,38 +3105,28 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   resultsContainer: {
-    backgroundColor: '#101114',
-    borderWidth: 3,
-    borderColor: '#73777E',
-    borderTopColor: '#D7192D',
-    borderRadius: 12,
+    backgroundColor: '#000000',
+    borderRadius: 16,
     padding: 20,
     marginBottom: 20,
   },
   resultsPage: {
     flex: 1,
-    backgroundColor: '#0B0D10',
+    backgroundColor: '#000000',
   },
   resultsPageHeader: {
-    minHeight: 132,
+    minHeight: 108,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    backgroundColor: '#101114',
-    borderBottomWidth: 2,
-    borderBottomColor: '#D7192D',
-  },
-  compactResultsPageHeader: {
-    minHeight: 112,
+    backgroundColor: '#000000',
+    borderBottomWidth: 1,
+    borderBottomColor: '#35515A',
   },
   resultsPageLogo: {
-    width: 220,
-    height: 124,
-  },
-  compactResultsPageLogo: {
-    width: 180,
-    height: 102,
+    width: 170,
+    height: 95,
   },
   resultsBackButton: {
     width: 40,
@@ -2867,158 +3143,15 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 32,
   },
-  resultsDashboard: {
-    gap: 12,
-  },
-  resultsDashboardWide: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-  },
-  resultsSpeedColumn: {
-    flex: 0.9,
-  },
-  resultsDetailsColumn: {
-    flex: 1.1,
-    minWidth: 0,
-  },
-  resultsSpeedRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 12,
-  },
-  resultsSpeedRowWide: {
-    flexDirection: 'column',
-  },
-  resultsSpeedCard: {
-    flex: 1,
-    minHeight: 112,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 12,
-    backgroundColor: '#1C1E23',
-    borderWidth: 2,
-    borderColor: '#555A63',
-    borderTopColor: '#D7192D',
-    borderRadius: 10,
-    shadowColor: '#000000',
-    shadowOpacity: 0.42,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  resultsRecommendedCard: {
-    borderTopColor: '#F04452',
-  },
-  resultsSpeedLabel: {
-    color: '#F4F4F4',
-    fontFamily: 'TekoBold',
-    fontSize: 16,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-    textAlign: 'center',
-    textTransform: 'uppercase',
-  },
-  resultsSpeedValue: {
-    marginTop: 6,
-    color: '#F04452',
-    fontFamily: 'TekoBold',
-    fontSize: 34,
-    fontWeight: '900',
-    fontStyle: 'italic',
-    fontVariant: ['tabular-nums'],
-    textAlign: 'center',
-  },
-  parametersPanel: {
-    backgroundColor: '#141519',
-    borderWidth: 1,
-    borderColor: '#555A63',
-    borderTopColor: '#D7192D',
-    borderTopWidth: 2,
-    padding: 12,
-    marginBottom: 14,
-  },
-  parametersHeading: {
-    color: '#F4F4F4',
-    fontFamily: 'TekoBold',
-    fontSize: 18,
-    fontWeight: '900',
-    fontStyle: 'italic',
-    letterSpacing: 0.8,
-    textAlign: 'center',
-    textTransform: 'uppercase',
-    paddingBottom: 8,
-    marginBottom: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: '#D7192D',
-  },
-  parametersGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  parameterItem: {
-    width: '48%',
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 5,
-    borderBottomWidth: 1,
-    borderBottomColor: '#34373E',
-    paddingVertical: 6,
-  },
-  parameterLabel: {
-    flex: 1,
-    color: '#E5E5E5',
-    fontFamily: 'TekoBold',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  parameterValue: {
-    color: '#F04452',
-    fontFamily: 'TekoBold',
-    fontSize: 14,
-    fontWeight: '900',
-    textAlign: 'right',
-  },
-  resultsBackCta: {
-    minHeight: 64,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 12,
-    backgroundColor: '#B70D20',
-    borderWidth: 4,
-    borderColor: '#F4F4F4',
-    borderRadius: 36,
-    shadowColor: '#000000',
-    shadowOpacity: 0.5,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 5,
-  },
-  resultsBackCtaText: {
-    color: '#FFFFFF',
-    fontFamily: 'TekoBold',
-    fontSize: 32,
-    fontWeight: '900',
-    fontStyle: 'italic',
-    letterSpacing: 2,
-    textTransform: 'uppercase',
-  },
   resultsHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#D7192D',
   },
   resultsTitle: {
-    fontFamily: 'TekoBold',
     fontSize: 18,
     fontWeight: '600',
-    fontStyle: 'italic',
     color: '#F5FAF8',
   },
   resultActions: {
@@ -3027,16 +3160,14 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     padding: 8,
-    backgroundColor: '#25272D',
+    backgroundColor: 'rgba(29, 51, 58, 0.84)',
     borderRadius: 8,
   },
   trajectoryContainer: {
-    backgroundColor: '#111316',
+    backgroundColor: '#000000',
     borderWidth: 1,
-    borderColor: '#73777E',
-    borderTopColor: '#D7192D',
-    borderTopWidth: 2,
-    borderRadius: 10,
+    borderColor: '#35515A',
+    borderRadius: 16,
     padding: 14,
     marginBottom: 16,
     overflow: 'hidden',
@@ -3052,13 +3183,50 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#F5FAF8',
   },
+  simulationSpeedPanel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginBottom: 10,
+  },
+  simulationSpeedCard: {
+    flex: 1,
+    minHeight: 74,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#A6D608',
+  },
+  simulationSpeedLabel: {
+    color: '#07111E',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    textAlign: 'center',
+  },
+  simulationSpeedValue: {
+    marginTop: 3,
+    color: '#07111E',
+    fontSize: 24,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  simulationSpeedUnit: {
+    color: '#07111E',
+    fontSize: 13,
+    fontWeight: '700',
+  },
   replayButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   replayText: {
-    color: '#F04452',
+    color: '#A6D608',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -3073,17 +3241,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: '#25272D',
+    backgroundColor: '#193138',
   },
   simulationIndicator: {
     width: 7,
     height: 7,
     marginRight: 7,
     borderRadius: 4,
-    backgroundColor: '#D7192D',
+    backgroundColor: '#A6D608',
   },
   simulationReadoutText: {
-    color: '#F04452',
+    color: '#D4F66E',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.7,
@@ -3107,9 +3275,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingHorizontal: 12,
     borderRadius: 10,
-    backgroundColor: '#D7192D',
-    borderWidth: 2,
-    borderColor: '#F1ECEC',
+    backgroundColor: '#A6D608',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -3119,7 +3285,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   logSimulatedJumpButtonText: {
-    color: '#FFFFFF',
+    color: '#07111E',
     fontSize: 16,
     fontWeight: '800',
     flexShrink: 1,
@@ -3165,12 +3331,12 @@ const styles = StyleSheet.create({
     minWidth: 0,
     paddingHorizontal: 8,
     borderRadius: 10,
-    backgroundColor: '#D7192D',
+    backgroundColor: '#FF5A00',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    shadowColor: '#D7192D',
+    shadowColor: '#FF5A00',
     shadowOpacity: 0.9,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 0 },
@@ -3178,7 +3344,7 @@ const styles = StyleSheet.create({
   },
   pacingButtonText: {
     flexShrink: 1,
-    color: '#FFFFFF',
+    color: '#07111E',
     fontSize: 17,
     fontWeight: '900',
     textAlign: 'center',
@@ -3200,7 +3366,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pacingStatusText: {
-    color: '#F04452',
+    color: '#A6D608',
     fontSize: 13,
     fontWeight: '700',
     flex: 1,
@@ -3220,23 +3386,17 @@ const styles = StyleSheet.create({
     minHeight: 48,
     marginBottom: 12,
     paddingHorizontal: 14,
-    backgroundColor: '#D7192D',
-    borderWidth: 3,
-    borderColor: '#F4F4F4',
-    borderTopColor: '#FF7A84',
-    borderBottomColor: '#690B17',
-    borderRadius: 28,
+    borderRadius: 10,
+    backgroundColor: '#A6D608',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
   breakdownButtonText: {
-    color: '#FFFFFF',
-    fontFamily: 'TekoBold',
+    color: '#07111E',
     fontSize: 18,
     fontWeight: '900',
-    fontStyle: 'italic',
   },
   statsGrid: {
     flexDirection: 'row',
@@ -3246,9 +3406,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   statCard: {
-    backgroundColor: '#1C1E23',
-    borderWidth: 1,
-    borderColor: '#555A63',
+    backgroundColor: 'rgba(29, 51, 58, 0.78)',
     borderRadius: 12,
     padding: 12,
     width: '47%',
