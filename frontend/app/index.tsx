@@ -1,17 +1,26 @@
 import React from 'react';
-import { ImageBackground, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ImageBackground,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 
 export default function StartupScreen() {
   const router = useRouter();
+  const { width, height } = useWindowDimensions();
+  const imageWidth = Math.min(width, height * (570 / 665));
+  const imageHeight = imageWidth * (665 / 570);
 
   return (
     <View style={styles.screen}>
       <ImageBackground
         source={require('../assets/images/wreckless-splash-screen.png')}
-        style={StyleSheet.absoluteFill}
-        resizeMode="cover"
+        style={[styles.imageFrame, { width: imageWidth, height: imageHeight }]}
+        resizeMode="contain"
         accessible={false}
         imageStyle={styles.backgroundImage}
       />
@@ -61,6 +70,11 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: '#0B1118',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imageFrame: {
+    overflow: 'hidden',
   },
   backgroundImage: {
     width: '100%',
