@@ -294,7 +294,6 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
           <View style={styles.progressHeader}>
             <View>
               <Text style={styles.eyebrow}>MEASUREMENT SETUP</Text>
-              <Text style={styles.progressText}>{step + 1} of 4</Text>
             </View>
             <View style={styles.progressTrack}>
               <View style={[styles.progressFill, { width: `${((step + 1) / 4) * 100}%` }]} />
@@ -498,12 +497,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1.8,
-  },
-  progressText: {
-    color: RACING_THEME.text,
-    fontSize: 20,
-    fontWeight: '800',
-    marginTop: 3,
   },
   progressTrack: {
     width: 120,
