@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AccessibilityModeButton, AccessibilityText as Text } from '@/lib/accessibilityMode';
 import { RACING_FONT, RACING_THEME } from '@/lib/appTheme';
 import NeedHelpButton from './NeedHelpButton';
+import RuleOfTheRide from './RuleOfTheRide';
 
 const LOGO = require('../assets/images/wreckless-racing-logo.jpeg');
 
@@ -84,7 +85,7 @@ export function RideHome({ onScan, onSOS, onHelp, onEnterManually, lastResult, o
   return (
     <View style={styles.screen}>
       <RideHeader onSOS={onSOS} onHelp={onHelp} />
-      <View style={styles.homeBody}>
+      <ScrollView contentContainerStyle={styles.homeBody} showsVerticalScrollIndicator={false}>
         <Text style={styles.kicker}>PULL UP · SCAN · POCKET IT</Text>
         <TouchableOpacity
           accessibilityRole="button"
@@ -98,6 +99,8 @@ export function RideHome({ onScan, onSOS, onHelp, onEnterManually, lastResult, o
           <Text style={styles.scanText}>SCAN JUMP</Text>
           <Text style={styles.scanSub}>Angle · Height · Gap · Landing</Text>
         </TouchableOpacity>
+
+        <RuleOfTheRide />
 
         {lastResult && onOpenLastResult ? (
           <TouchableOpacity accessibilityRole="button" onPress={onOpenLastResult} style={styles.lastResult}>
@@ -117,7 +120,7 @@ export function RideHome({ onScan, onSOS, onHelp, onEnterManually, lastResult, o
           <Ionicons name="information-circle" size={18} color={RACING_THEME.accent} />
           <Text style={styles.safetyText}>{SAFETY_LINE}</Text>
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -346,7 +349,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E10600',
   },
   sosText: { color: '#FFFFFF', fontFamily: RACING_FONT.display, fontSize: 24, lineHeight: 28 },
-  homeBody: { flex: 1, paddingHorizontal: 18, paddingBottom: 12, justifyContent: 'center', gap: 18 },
+  homeBody: { flexGrow: 1, paddingHorizontal: 18, paddingBottom: 12, justifyContent: 'center', gap: 14 },
   kicker: {
     color: RACING_THEME.textSecondary,
     fontFamily: RACING_FONT.display,
@@ -360,8 +363,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     aspectRatio: 1,
     width: '100%',
-    maxWidth: 340,
-    maxHeight: 340,
+    maxWidth: 290,
+    maxHeight: 290,
     alignSelf: 'center',
     borderRadius: 999,
     borderWidth: 6,

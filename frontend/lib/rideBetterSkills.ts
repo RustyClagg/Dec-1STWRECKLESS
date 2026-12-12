@@ -44,6 +44,18 @@ export const SKILL_SOURCES: Record<string, { title: string; url: string }> = {
     title: 'Motorcycle Safety Foundation — DirtBike School training',
     url: 'https://msf-usa.org/start-your-ride/dirtbike-school/',
   },
+  tclocs: {
+    title: 'Motorcycle Safety Foundation — T-CLOCS Pre-Ride Inspection Checklist',
+    url: 'https://msf-usa.org/documents/library/t-clocs-pre-ride-inspection-checklist/',
+  },
+  helmets: {
+    title: 'Motorcycle Safety Foundation — How Helmets Work',
+    url: 'https://msf-usa.org/documents/library/how-helmets-work/',
+  },
+  spinalFirstAid: {
+    title: 'Mayo Clinic — Spinal injury: First aid',
+    url: 'https://www.mayoclinic.org/first-aid/first-aid-spinal-injury/basics/art-20056677',
+  },
   body: {
     title: 'MXA Speed Secrets — Body Position & Bike Handling',
     url: 'https://motocrossactionmag.com/speed-secrets-body-position-the-art-of-bike-handling/',

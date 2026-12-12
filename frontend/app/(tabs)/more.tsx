@@ -17,7 +17,7 @@ type MoreItem = {
 
 const ITEMS: MoreItem[] = [
   { icon: 'medical', title: 'Medical ID', subtitle: 'What paramedics see after CALL 911', href: '/medical-id' },
-  { icon: 'school', title: 'Skills & Safety', subtitle: 'Cornering, ruts, starts and jump technique', href: '/ride-better' },
+  { icon: 'shield-checkmark', title: 'Safety', subtitle: 'The Golden Rules, gear check and riding skills', href: '/ride-better' },
   { icon: 'bookmark', title: 'Saved Spots', subtitle: 'Your jump log and saved estimates', href: '/saved' },
   { icon: 'map', title: 'Explore', subtitle: 'Rider-shared spots and track intel', href: '/map' },
   { icon: 'settings', title: 'Settings', subtitle: 'Units and app preferences', href: '/settings' },

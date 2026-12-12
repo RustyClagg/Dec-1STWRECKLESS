@@ -222,7 +222,7 @@ export default function TabLayout() {
           <Tabs.Screen
             name="ride-better"
             options={{
-              title: 'Skills & Safety',
+              title: 'Safety',
             }}
           />
           <Tabs.Screen
