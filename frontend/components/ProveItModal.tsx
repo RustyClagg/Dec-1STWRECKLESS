@@ -4,12 +4,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AccessibilityText as Text } from '@/lib/accessibilityMode';
 import { RACING_FONT, RACING_THEME } from '@/lib/appTheme';
+import { useSubscription } from '../app/_layout';
 import { GOLDEN_RULES, getGoldenRule, getGoldenRuleNumber, type GoldenRuleId } from '@/lib/goldenRules';
 import {
   buildProveItRound,
   countLockedIn,
   recordProveItAnswer,
+  rewardStatusText,
   useGoldenRulesProgress,
+  useGoldenRulesRewardSync,
   type ProveItQuestion,
 } from '@/lib/goldenRulesProgress';
 
@@ -24,6 +27,8 @@ type Answer = { ruleId: GoldenRuleId; chosen: GoldenRuleId; correct: boolean };
 // Mount only while open; each mount starts a fresh 3-question round.
 export default function ProveItModal({ onClose }: Props) {
   const { progress } = useGoldenRulesProgress();
+  const { deviceId, checkSubscription } = useSubscription();
+  useGoldenRulesRewardSync(progress, deviceId, checkSubscription);
   const [round, setRound] = useState<ProveItQuestion[]>(() => buildProveItRound(3));
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -102,9 +107,7 @@ export default function ProveItModal({ onClose }: Props) {
             <View style={[styles.reward, rewardEarned && styles.rewardEarned]}>
               <Ionicons name={rewardEarned ? 'trophy' : 'gift'} size={22} color={rewardEarned ? GREEN : RACING_THEME.accent} />
               <Text style={styles.rewardText}>
-                {rewardEarned
-                  ? 'All rules locked in — 1 month free Premium earned. It is applied to your account when Premium subscriptions are switched on.'
-                  : `Lock in all ${total} rules → 1 month free Premium`}
+                {rewardEarned ? `All rules locked in! ${rewardStatusText(progress, total)}` : rewardStatusText(progress, total)}
               </Text>
             </View>
             <Pressable accessibilityRole="button" onPress={startRound} style={styles.primary}>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fetchJsonWithBackend, isBackendConfigured } from './appSupport';
 import {
   GOLDEN_RULE_IDS,
   RULE_SCENARIOS,
@@ -12,7 +13,9 @@ import {
 // - A right answer in "Prove it" locks the rule in.
 // - A wrong answer unlocks it and adds a miss, so it comes back more often.
 // - Locking in every rule earns the 1-month free Premium reward (the hook
-//   the old 40-question safety quiz advertised).
+//   the old 40-question safety quiz advertised). The reward is granted by
+//   the backend (POST /api/rewards/golden-rules, once per device); until that
+//   call succeeds it stays "earned" on the phone and is retried.
 
 const STORAGE_KEY = 'wreckless_golden_rules_v1';
 const GEAR_CHECK_KEY = 'wreckless_gear_check_v1';
@@ -28,6 +31,8 @@ export type GoldenRulesState = {
   rules: Record<GoldenRuleId, RuleProgressEntry>;
   lastRuleOfTheRide: GoldenRuleId | null;
   rewardEarnedAt: string | null;
+  rewardClaimedAt: string | null;
+  rewardExpiresAt: string | null;
 };
 
 function emptyEntry(): RuleProgressEntry {
@@ -39,7 +44,13 @@ function emptyState(): GoldenRulesState {
   GOLDEN_RULE_IDS.forEach((id) => {
     rules[id] = emptyEntry();
   });
-  return { rules, lastRuleOfTheRide: null, rewardEarnedAt: null };
+  return {
+    rules,
+    lastRuleOfTheRide: null,
+    rewardEarnedAt: null,
+    rewardClaimedAt: null,
+    rewardExpiresAt: null,
+  };
 }
 
 let state: GoldenRulesState = emptyState();
@@ -85,6 +96,8 @@ export function loadGoldenRulesProgress(): Promise<GoldenRulesState> {
             });
             base.lastRuleOfTheRide = parsed.lastRuleOfTheRide ?? null;
             base.rewardEarnedAt = parsed.rewardEarnedAt ?? null;
+            base.rewardClaimedAt = parsed.rewardClaimedAt ?? null;
+            base.rewardExpiresAt = parsed.rewardExpiresAt ?? null;
           } catch {
             // Corrupt value: start fresh.
           }
@@ -212,6 +225,90 @@ export function recordProveItAnswer(ruleId: GoldenRuleId, correct: boolean) {
       draft.rewardEarnedAt = new Date().toISOString();
     }
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Premium reward: ask the backend to grant it once all rules are in.  */
+/* ------------------------------------------------------------------ */
+
+type RewardResponse = {
+  granted: boolean;
+  already_claimed?: boolean;
+  message: string;
+  expires_at?: string | null;
+};
+
+let claimInFlight: Promise<boolean> | null = null;
+
+// Returns true once the backend has granted (or already granted) the reward.
+// Safe to call repeatedly; does nothing until the reward is earned.
+export function claimGoldenRulesReward(deviceId: string): Promise<boolean> {
+  if (!state.rewardEarnedAt || state.rewardClaimedAt) {
+    return Promise.resolve(Boolean(state.rewardClaimedAt));
+  }
+  if (!deviceId || !isBackendConfigured) return Promise.resolve(false);
+  if (claimInFlight) return claimInFlight;
+
+  claimInFlight = fetchJsonWithBackend<RewardResponse>('/api/rewards/golden-rules', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    // The reward was earned with every rule locked in, so claim with all of them.
+    body: JSON.stringify({ device_id: deviceId, locked_rule_ids: GOLDEN_RULE_IDS }),
+  })
+    .then((response) => {
+      if (!response.granted && !response.already_claimed) return false;
+      update((draft) => {
+        draft.rewardClaimedAt = new Date().toISOString();
+        draft.rewardExpiresAt = response.expires_at ?? null;
+      });
+      return true;
+    })
+    .catch((error: unknown) => {
+      console.warn('Golden Rules reward not claimed yet, will retry:', error);
+      return false;
+    })
+    .finally(() => {
+      claimInFlight = null;
+    });
+  return claimInFlight;
+}
+
+// Keeps trying to claim an earned reward whenever the screen using it is open,
+// then refreshes the subscription so Premium unlocks right away.
+export function useGoldenRulesRewardSync(
+  progress: GoldenRulesState,
+  deviceId: string,
+  onClaimed?: () => void | Promise<void>
+) {
+  const needsClaim = Boolean(progress.rewardEarnedAt) && !progress.rewardClaimedAt;
+  useEffect(() => {
+    if (!needsClaim || !deviceId) return;
+    let cancelled = false;
+    void claimGoldenRulesReward(deviceId).then((claimed) => {
+      if (claimed && !cancelled && onClaimed) void onClaimed();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsClaim, deviceId, onClaimed]);
+}
+
+export function rewardStatusText(progress: GoldenRulesState, total: number) {
+  if (progress.rewardClaimedAt) {
+    if (progress.rewardExpiresAt) {
+      const until = new Date(progress.rewardExpiresAt).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+      return `1 month free Premium unlocked — active until ${until}`;
+    }
+    return '1 month free Premium unlocked';
+  }
+  if (progress.rewardEarnedAt) {
+    return '1 month free Premium earned — it unlocks as soon as you are online';
+  }
+  return `Lock in all ${total} rules → 1 month free Premium`;
 }
 
 /* ------------------------------------------------------------------ */

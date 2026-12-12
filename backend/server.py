@@ -557,6 +557,88 @@ async def start_free_trial(request: StartTrialRequest):
         raise HTTPException(status_code=500, detail=f"Failed to start trial: {str(e)}")
 
 
+GOLDEN_RULE_IDS = {
+    "walk-it", "never-alone", "full-gear", "clear-landing", "build-speed",
+    "smooth-throttle", "eyes-landing", "bike-check", "quit-fresh", "rider-down",
+}
+GOLDEN_RULES_REWARD_DAYS = 30
+
+
+class GoldenRulesRewardRequest(BaseModel):
+    device_id: str
+    locked_rule_ids: List[str]
+
+
+class GoldenRulesRewardResponse(BaseModel):
+    granted: bool
+    already_claimed: bool = False
+    message: str
+    expires_at: Optional[datetime] = None
+
+
+@api_router.post("/rewards/golden-rules", response_model=GoldenRulesRewardResponse)
+async def claim_golden_rules_reward(request: GoldenRulesRewardRequest):
+    """Grant 1 month of free Premium, once per device, for locking in every Golden Rule."""
+    device_id = require_device_id(request.device_id)
+    locked = {rule_id.strip() for rule_id in request.locked_rule_ids}
+    missing = GOLDEN_RULE_IDS - locked
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Lock in all {len(GOLDEN_RULE_IDS)} Golden Rules first ({len(missing)} to go).",
+        )
+
+    now = datetime.utcnow()
+    existing = await db.subscriptions.find_one({"device_id": device_id}) or {}
+    if existing.get("golden_rules_reward_claimed_at"):
+        return GoldenRulesRewardResponse(
+            granted=False,
+            already_claimed=True,
+            message="Golden Rules reward already claimed on this device.",
+            expires_at=existing.get("expires_at"),
+        )
+
+    current_expiry = existing.get("expires_at")
+    start = current_expiry if current_expiry and current_expiry > now else now
+    new_expiry = start + timedelta(days=GOLDEN_RULES_REWARD_DAYS)
+
+    update = {
+        "$set": {
+            "device_id": device_id,
+            "is_active": True,
+            "is_trial": False,
+            "expires_at": new_expiry,
+            "golden_rules_reward_claimed_at": now,
+            "updated_at": now,
+        }
+    }
+    if existing:
+        # Only one claim can win, even if two requests race.
+        result = await db.subscriptions.update_one(
+            {"device_id": device_id, "golden_rules_reward_claimed_at": {"$exists": False}},
+            update,
+        )
+        won = result.modified_count == 1
+    else:
+        await db.subscriptions.update_one({"device_id": device_id}, update, upsert=True)
+        won = True
+
+    if not won:
+        latest = await db.subscriptions.find_one({"device_id": device_id}) or {}
+        return GoldenRulesRewardResponse(
+            granted=False,
+            already_claimed=True,
+            message="Golden Rules reward already claimed on this device.",
+            expires_at=latest.get("expires_at"),
+        )
+
+    return GoldenRulesRewardResponse(
+        granted=True,
+        message="1 month of free Premium unlocked. Ride smart!",
+        expires_at=new_expiry,
+    )
+
+
 @api_router.get("/payments/status/{session_id}")
 async def get_payment_status(session_id: str, http_request: Request):
     """Check the status of a payment session."""

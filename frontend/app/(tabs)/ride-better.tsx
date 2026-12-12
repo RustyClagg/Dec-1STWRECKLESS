@@ -18,9 +18,12 @@ import { GOLDEN_RULES } from '@/lib/goldenRules';
 import {
   countLockedIn,
   markRuleGotIt,
+  rewardStatusText,
   useGearCheck,
   useGoldenRulesProgress,
+  useGoldenRulesRewardSync,
 } from '@/lib/goldenRulesProgress';
+import { useSubscription } from '../_layout';
 import { SKILL_CATEGORIES, SKILL_SOURCES, type SkillCategory } from '@/lib/rideBetterSkills';
 import { SAFETY_SECTIONS, SAFETY_SECTION_ICONS, SAFETY_TIPS_SOURCE_URL } from '@/lib/safetyTips';
 import GoldenRuleCard from '@/components/GoldenRuleCard';
@@ -171,6 +174,8 @@ export default function SafetyScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ prove?: string }>();
   const { progress } = useGoldenRulesProgress();
+  const { deviceId, checkSubscription } = useSubscription();
+  useGoldenRulesRewardSync(progress, deviceId, checkSubscription);
   const { checked: gearChecked, toggle: toggleGear } = useGearCheck();
   const [proveItOpen, setProveItOpen] = useState(false);
   const [openSkill, setOpenSkill] = useState<SkillCategory | null>(null);
@@ -188,7 +193,6 @@ export default function SafetyScreen() {
 
   const locked = countLockedIn(progress);
   const total = GOLDEN_RULES.length;
-  const rewardEarned = Boolean(progress.rewardEarnedAt);
   const gearDone = gearChecked.length === GEAR_ITEMS.length;
 
   return (
@@ -211,7 +215,7 @@ export default function SafetyScreen() {
               {locked} of {total} rules locked in
             </Text>
             <Text style={styles.proveBarReward}>
-              {rewardEarned ? '1 month free Premium earned' : 'Lock in all rules → 1 month free Premium'}
+              {rewardStatusText(progress, total)}
             </Text>
           </View>
           <View style={styles.proveBarButton}>
