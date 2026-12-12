@@ -11,8 +11,10 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List, Optional, Dict
+from typing import Any, List, Literal, Optional, Dict
+import re
 import uuid
+import httpx
 from datetime import datetime, timedelta
 import math
 import asyncio
@@ -189,6 +191,25 @@ CALL_FOR_HELP_THROTTLE_SECONDS = 10
 # Unauthenticated call-for-help rows must not accumulate forever; TTL-expire them from
 # emergency_alerts after this many seconds (30 days).
 EMERGENCY_ALERT_RETENTION_SECONDS = 30 * 24 * 60 * 60
+# A rider's stored location only counts for nearby matching if it was refreshed within this
+# window. The app refreshes it on open and when Pocket Mode starts, so 24h covers "rode today"
+# without pinging someone at a spot they left days ago.
+NEARBY_LOCATION_MAX_AGE_HOURS = 24
+
+# Expo Push API (https://docs.expo.dev/push-notifications/sending-notifications/).
+EXPO_PUSH_SEND_URL = "https://exp.host/--/api/v2/push/send"
+EXPO_PUSH_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts"
+EXPO_PUSH_BATCH_SIZE = 100  # Expo accepts at most 100 messages per send request.
+EXPO_RECEIPTS_BATCH_SIZE = 1000  # ...and at most 1000 ids per getReceipts request.
+# Expo recommends waiting ~15 minutes before reading receipts; they are kept for 24h.
+EXPO_RECEIPT_MIN_AGE_SECONDS = 15 * 60
+EXPO_RECEIPT_RETENTION_SECONDS = 24 * 60 * 60
+# Optional: only needed if "enhanced push security" is turned on for the Expo project.
+EXPO_ACCESS_TOKEN = os.environ.get("EXPO_ACCESS_TOKEN", "").strip() or None
+# Tests swap this for an httpx.MockTransport so no real network call is ever made.
+EXPO_HTTP_TRANSPORT: Optional[httpx.AsyncBaseTransport] = None
+RIDER_ALERT_ANDROID_CHANNEL_ID = "rider-alerts"
+EXPO_PUSH_TOKEN_PATTERN = re.compile(r"^Expo(nent)?PushToken\[[A-Za-z0-9_\-]+\]$")
 
 
 class EmergencySettings(BaseModel):
@@ -201,6 +222,12 @@ class EmergencySettings(BaseModel):
     location_sharing_enabled: bool = False
     alert_cooldown_ms: int = DEFAULT_ALERT_COOLDOWN_MS
     last_known_location: Optional[LocationData] = None
+    # When last_known_location was last written; locations older than
+    # NEARBY_LOCATION_MAX_AGE_HOURS are skipped for nearby matching.
+    location_updated_at: Optional[datetime] = None
+    # Expo push token for receiving nearby-rider alerts. Never returned by any endpoint.
+    push_token: Optional[str] = None
+    push_token_updated_at: Optional[datetime] = None
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
@@ -209,6 +236,7 @@ class EmergencySettingsPublic(BaseModel):
     location_sharing_enabled: bool
     alert_cooldown_ms: int
     has_location: bool
+    push_registered: bool = False
 
 
 def to_public(settings: EmergencySettings) -> EmergencySettingsPublic:
@@ -217,7 +245,13 @@ def to_public(settings: EmergencySettings) -> EmergencySettingsPublic:
         location_sharing_enabled=settings.location_sharing_enabled,
         alert_cooldown_ms=settings.alert_cooldown_ms,
         has_location=settings.last_known_location is not None,
+        push_registered=bool(settings.push_token),
     )
+
+
+class PushTokenRegistration(BaseModel):
+    # An Expo push token ("ExponentPushToken[...]"), or null/empty to stop receiving alerts.
+    push_token: Optional[str] = None
 
 
 class EmergencySettingsUpdate(BaseModel):
@@ -245,14 +279,19 @@ class CallForHelpResponse(BaseModel):
     alert_id: str
 
 
+RiderAlertSeverity = Literal["injured", "check_on_me"]
+
+
 class AlertNearbyRidersRequest(BaseModel):
     emergency_device_id: str
     location: LocationData
+    severity: Optional[RiderAlertSeverity] = None
 
 
 class AlertNearbyRidersResponse(BaseModel):
     success: bool
     message: str
+    # Number of riders the push service accepted the alert for. Never an estimate.
     alerted_count: int
     alert_id: str
 
@@ -1199,9 +1238,11 @@ async def update_emergency_settings(
         set_fields["location_sharing_enabled"] = update.location_sharing_enabled
         if not update.location_sharing_enabled:
             unset_fields["last_known_location"] = ""
+            unset_fields["location_updated_at"] = ""
 
     if update.location is not None and sharing_enabled and "last_known_location" not in unset_fields:
         set_fields["last_known_location"] = update.location.dict()
+        set_fields["location_updated_at"] = datetime.utcnow()
 
     mongo_update: Dict = {"$set": set_fields}
     if unset_fields:
@@ -1212,6 +1253,189 @@ async def update_emergency_settings(
         mongo_update,
         return_document=ReturnDocument.AFTER,
     )
+    return to_public(EmergencySettings(**updated))
+
+
+# ==================== PUSH NOTIFICATIONS (Expo) ====================
+
+
+def is_valid_expo_push_token(token: str) -> bool:
+    return bool(EXPO_PUSH_TOKEN_PATTERN.match(token))
+
+
+async def _expo_post(url: str, payload: Any) -> Dict:
+    """POST JSON to the Expo push service and return the decoded body. Raises on HTTP or
+    network errors; callers decide how to degrade."""
+    headers = {
+        "Accept": "application/json",
+        "Accept-Encoding": "gzip, deflate",
+        "Content-Type": "application/json",
+    }
+    if EXPO_ACCESS_TOKEN:
+        headers["Authorization"] = f"Bearer {EXPO_ACCESS_TOKEN}"
+    async with httpx.AsyncClient(transport=EXPO_HTTP_TRANSPORT, timeout=10.0) as http:
+        response = await http.post(url, json=payload, headers=headers)
+        response.raise_for_status()
+        return response.json()
+
+
+async def clear_push_token(push_token: str) -> None:
+    """Forget a token Expo says is no longer valid (app uninstalled / token rotated)."""
+    await db.emergency_settings.update_many(
+        {"push_token": push_token},
+        {"$unset": {"push_token": "", "push_token_updated_at": ""}},
+    )
+
+
+async def send_expo_push_messages(messages: List[Dict]) -> int:
+    """Send messages in batches of <= EXPO_PUSH_BATCH_SIZE. Returns how many Expo accepted
+    (ticket status "ok"). DeviceNotRegistered tickets clear that token right away; "ok"
+    tickets are queued so their delivery receipts can be checked later."""
+    accepted = 0
+    now = datetime.utcnow()
+    for start in range(0, len(messages), EXPO_PUSH_BATCH_SIZE):
+        batch = messages[start:start + EXPO_PUSH_BATCH_SIZE]
+        try:
+            body = await _expo_post(EXPO_PUSH_SEND_URL, batch)
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.error("Expo push send failed for a batch of %d: %s", len(batch), exc)
+            continue
+
+        tickets = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(tickets, list):
+            logger.error("Unexpected Expo push response: %r", body)
+            continue
+
+        # Tickets come back in the same order as the messages that were sent.
+        for message, ticket in zip(batch, tickets):
+            if not isinstance(ticket, dict):
+                continue
+            if ticket.get("status") == "ok":
+                accepted += 1
+                if ticket.get("id"):
+                    await db.push_receipts_pending.insert_one(
+                        {"ticket_id": ticket["id"], "push_token": message["to"], "created_at": now}
+                    )
+            else:
+                error = (ticket.get("details") or {}).get("error")
+                logger.warning("Expo push ticket error: %s (%s)", ticket.get("message"), error)
+                if error == "DeviceNotRegistered":
+                    await clear_push_token(message["to"])
+    return accepted
+
+
+async def process_pending_push_receipts(min_age_seconds: int = EXPO_RECEIPT_MIN_AGE_SECONDS) -> int:
+    """Read delivery receipts for tickets old enough to have them, clearing any token Expo
+    reports as DeviceNotRegistered. Runs opportunistically (on each alert and token
+    registration) so no separate worker is needed. Returns how many tokens were cleared."""
+    cutoff = datetime.utcnow() - timedelta(seconds=min_age_seconds)
+    pending = await db.push_receipts_pending.find({"created_at": {"$lte": cutoff}}).to_list(5000)
+    cleared = 0
+    for start in range(0, len(pending), EXPO_RECEIPTS_BATCH_SIZE):
+        chunk = pending[start:start + EXPO_RECEIPTS_BATCH_SIZE]
+        token_by_ticket = {row["ticket_id"]: row["push_token"] for row in chunk}
+        try:
+            body = await _expo_post(EXPO_PUSH_RECEIPTS_URL, {"ids": list(token_by_ticket)})
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.warning("Expo receipts fetch failed: %s", exc)
+            continue
+        receipts = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(receipts, dict):
+            continue
+        for ticket_id, receipt in receipts.items():
+            if not isinstance(receipt, dict) or receipt.get("status") == "ok":
+                continue
+            error = (receipt.get("details") or {}).get("error")
+            logger.warning("Expo push receipt error: %s (%s)", receipt.get("message"), error)
+            if error == "DeviceNotRegistered" and ticket_id in token_by_ticket:
+                await clear_push_token(token_by_ticket[ticket_id])
+                cleared += 1
+        # Receipts that came back (ok or error) are done; ids Expo didn't return yet stay
+        # queued until the TTL index drops them after 24h.
+        await db.push_receipts_pending.delete_many({"ticket_id": {"$in": list(receipts.keys())}})
+    return cleared
+
+
+def build_rider_alert_message(
+    push_token: str,
+    severity: Optional[str],
+    distance_miles: float,
+    crash_location: Dict,
+    alert_id: str,
+    sent_at: datetime,
+) -> Dict:
+    injured = severity == "injured"
+    title = "Rider needs help nearby" if injured else "Rider down nearby"
+    distance_text = "less than 1 mile" if distance_miles < 1 else f"about {round(distance_miles):d} mi"
+    body = (
+        f"A Wreck-Less rider {distance_text} away is hurt and needs help now. Tap for location."
+        if injured
+        else f"A Wreck-Less rider {distance_text} away went down and asked someone to check on them. Tap for location."
+    )
+    return {
+        "to": push_token,
+        "title": title,
+        "body": body,
+        "sound": "default",
+        "priority": "high",
+        "channelId": RIDER_ALERT_ANDROID_CHANNEL_ID,
+        "data": {
+            "type": "rider_alert",
+            "alert_id": alert_id,
+            "severity": severity or "check_on_me",
+            # Approximate (~100 m): enough to find the rider, shared only with opted-in
+            # riders within NEARBY_RIDER_RADIUS_MILES.
+            "latitude": round(crash_location["latitude"], 3),
+            "longitude": round(crash_location["longitude"], 3),
+            "distance_miles": round(distance_miles, 1),
+            "sent_at": sent_at.replace(microsecond=0).isoformat() + "Z",
+        },
+    }
+
+
+@api_router.post(
+    "/emergency/push-token/{emergency_device_id}",
+    response_model=EmergencySettingsPublic,
+)
+async def register_push_token(
+    emergency_device_id: str,
+    registration: PushTokenRegistration,
+    device_token: Optional[str] = Header(None, alias="X-Device-Token"),
+):
+    """Register, replace, or clear (push_token null/empty) this device's Expo push token for
+    receiving nearby-rider alerts. Requires an enrolled emergency_device_id and its token."""
+    normalized_id = require_emergency_device_id(emergency_device_id)
+    await verify_device(normalized_id, device_token)
+
+    push_token = (registration.push_token or "").strip()
+    now = datetime.utcnow()
+    if push_token:
+        if not is_valid_expo_push_token(push_token):
+            raise HTTPException(status_code=422, detail="push_token must be an Expo push token.")
+        # A reinstall mints a new emergency_device_id but the same phone keeps its push
+        # token; drop it from any other row so one phone never gets the same alert twice.
+        await db.emergency_settings.update_many(
+            {"push_token": push_token, "emergency_device_id": {"$ne": normalized_id}},
+            {"$unset": {"push_token": "", "push_token_updated_at": ""}},
+        )
+        mongo_update: Dict = {
+            "$set": {"push_token": push_token, "push_token_updated_at": now, "updated_at": now}
+        }
+    else:
+        mongo_update = {
+            "$set": {"updated_at": now},
+            "$unset": {"push_token": "", "push_token_updated_at": ""},
+        }
+
+    updated = await db.emergency_settings.find_one_and_update(
+        {"emergency_device_id": normalized_id},
+        mongo_update,
+        return_document=ReturnDocument.AFTER,
+    )
+    try:
+        await process_pending_push_receipts()
+    except Exception as exc:  # never fail a registration over receipt housekeeping
+        logger.warning("Receipt processing failed: %s", exc)
     return to_public(EmergencySettings(**updated))
 
 
@@ -1321,12 +1545,14 @@ async def alert_nearby_riders(
     request: AlertNearbyRidersRequest,
     device_token: Optional[str] = Header(None, alias="X-Device-Token"),
 ):
-    """Log that a rider requested nearby help. Never broadcasts exact location publicly;
-    only used server-side to count opted-in devices that are nearby. Enforces a minimum
-    cooldown between alerts from the same device to prevent spam.
+    """Send a push alert to opted-in riders within NEARBY_RIDER_RADIUS_MILES of the sender.
 
-    NOTE: this only counts nearby devices and logs an alert — there is no push notification
-    or other delivery mechanism, so the response message must not claim riders were notified.
+    Never broadcasts location publicly: an approximate crash location goes only to riders who
+    opted in to receiving alerts and whose fresh location is within the radius. Enforces a
+    minimum cooldown between alerts from the same device to prevent spam.
+
+    alerted_count is the number of riders the Expo push service accepted the alert for, so
+    the response never claims more riders were notified than actually were.
     """
     normalized_id = require_emergency_device_id(request.emergency_device_id)
     settings_doc = await verify_device(normalized_id, device_token)
@@ -1400,30 +1626,41 @@ async def alert_nearby_riders(
         )
 
     alert = EmergencyAlert(emergency_device_id=normalized_id, alert_type="nearby_riders", location=request.location)
-    await db.emergency_alerts.insert_one(alert.dict())
+    alert_doc = alert.dict()
+    alert_doc["severity"] = request.severity
+    await db.emergency_alerts.insert_one(alert_doc)
 
     min_lat, max_lat, min_lon, max_lon = bounding_box(
         own_location["latitude"], own_location["longitude"], NEARBY_RIDER_RADIUS_MILES
     )
+    fresh_cutoff = now - timedelta(hours=NEARBY_LOCATION_MAX_AGE_HOURS)
 
     # Only rows with both emergency_device_id and token_hash are enrolled/claimable; this
     # also excludes legacy rows (see startup cleanup) whose stored location may be stale.
+    # Receivers must have opted in (allow_notifications + a registered push token) and have
+    # refreshed their location within NEARBY_LOCATION_MAX_AGE_HOURS.
     nearby_settings = await db.emergency_settings.find(
         {
             "emergency_device_id": {"$exists": True, "$ne": normalized_id},
             "token_hash": {"$exists": True, "$ne": None},
             "location_sharing_enabled": True,
             "allow_notifications": True,
+            "push_token": {"$exists": True, "$ne": None},
+            "location_updated_at": {"$gte": fresh_cutoff},
             "last_known_location": {"$ne": None},
             "last_known_location.latitude": {"$gte": min_lat, "$lte": max_lat},
             "last_known_location.longitude": {"$gte": min_lon, "$lte": max_lon},
         }
-    ).to_list(1000)
+    ).to_list(5000)
 
-    alerted_count = 0
+    crash_location = request.location.dict()
+    sender_push_token = settings_doc.get("push_token")
+    messages: List[Dict] = []
+    seen_tokens = set()
     for other in nearby_settings:
         location = other.get("last_known_location")
-        if not location:
+        push_token = other.get("push_token")
+        if not location or not push_token or push_token in seen_tokens or push_token == sender_push_token:
             continue
         distance_miles = haversine_distance_miles(
             own_location["latitude"],
@@ -1432,14 +1669,36 @@ async def alert_nearby_riders(
             location["longitude"],
         )
         if distance_miles <= NEARBY_RIDER_RADIUS_MILES:
-            alerted_count += 1
+            seen_tokens.add(push_token)
+            messages.append(
+                build_rider_alert_message(
+                    push_token, request.severity, distance_miles, crash_location, alert.id, now
+                )
+            )
+
+    alerted_count = await send_expo_push_messages(messages) if messages else 0
+    await db.emergency_alerts.update_one({"id": alert.id}, {"$set": {"alerted_count": alerted_count}})
+
+    try:
+        await process_pending_push_receipts()
+    except Exception as exc:  # receipt housekeeping must never break an alert
+        logger.warning("Receipt processing failed: %s", exc)
+
+    if alerted_count == 0:
+        message = (
+            "No riders nearby right now — call 911 if hurt."
+            if not messages
+            else "Couldn't reach nearby riders right now — call 911 if hurt."
+        )
+    else:
+        message = (
+            f"Alert sent to {alerted_count} nearby rider{'s' if alerted_count != 1 else ''}. "
+            "Call 911 if you're hurt — riders may not see it right away."
+        )
 
     return AlertNearbyRidersResponse(
-        success=True,
-        message=(
-            f"{alerted_count} nearby rider(s) in range. "
-            "This is an unverified report — always call 911 for emergencies."
-        ),
+        success=alerted_count > 0,
+        message=message,
         alerted_count=alerted_count,
         alert_id=alert.id,
     )
@@ -1593,6 +1852,12 @@ async def create_indexes():
     await _ensure_ttl_index(
         db.emergency_alerts, "timestamp", "timestamp_ttl", EMERGENCY_ALERT_RETENTION_SECONDS
     )
+
+    # Expo keeps push receipts for 24h; pending ticket rows are useless after that.
+    await _ensure_ttl_index(
+        db.push_receipts_pending, "created_at", "created_at_ttl", EXPO_RECEIPT_RETENTION_SECONDS
+    )
+    await db.emergency_settings.create_index("push_token", sparse=True)
 
     # One state per device makes the call-for-help throttle safe under concurrent requests.
     await db.emergency_call_throttles.create_index(

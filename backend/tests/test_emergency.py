@@ -488,7 +488,7 @@ async def test_alert_nearby_riders_200_after_cooldown_elapsed(app, db):
     assert second.status_code == 200
 
 
-async def test_alert_nearby_riders_message_does_not_claim_notified(app):
+async def test_alert_nearby_riders_with_no_riders_reports_zero_and_says_call_911(app, expo_push):
     emergency_device_id = "emg-message-check"
     token = "token-message-check"
     await enable_sharing(app, emergency_device_id, token)
@@ -501,13 +501,25 @@ async def test_alert_nearby_riders_message_does_not_claim_notified(app):
         )
     assert resp.status_code == 200
     body = resp.json()
-    assert "notified" not in body["message"].lower()
-    assert "unverified" in body["message"].lower()
-    assert "alerted_count" in body
+    assert body["alerted_count"] == 0
+    assert body["message"] == "No riders nearby right now — call 911 if hurt."
     assert "alert_id" in body
+    # Nobody to notify, so the push service is never called.
+    assert expo_push.send_batches == []
 
 
-async def test_alert_nearby_riders_radius_and_exclusions(app):
+async def register_push(app, emergency_device_id, token, push_token):
+    async with await client_for(app) as client:
+        resp = await client.post(
+            f"/api/emergency/push-token/{emergency_device_id}",
+            headers={"X-Device-Token": token},
+            json={"push_token": push_token},
+        )
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+async def test_alert_nearby_riders_radius_and_exclusions(app, expo_push):
     sender, sender_token = "emg-sender", "token-sender"
     nearby, nearby_token = "emg-nearby", "token-nearby"
     far, far_token = "emg-far", "token-far"
@@ -519,6 +531,14 @@ async def test_alert_nearby_riders_radius_and_exclusions(app):
     await enable_sharing(app, far, far_token, location=FAR_RIDER)
     await enable_sharing(app, no_notifications, no_notifications_token, location=NYC, allow_notifications=False)
     await enable_sharing(app, sharing_off, sharing_off_token, location=NYC)
+    for device, device_token in [
+        (sender, sender_token),
+        (nearby, nearby_token),
+        (far, far_token),
+        (no_notifications, no_notifications_token),
+        (sharing_off, sharing_off_token),
+    ]:
+        await register_push(app, device, device_token, f"ExponentPushToken[{device}]")
     # Turn sharing back off for the last device, keeping allow_notifications True.
     async with await client_for(app) as client:
         await client.post(
@@ -536,6 +556,7 @@ async def test_alert_nearby_riders_radius_and_exclusions(app):
     assert resp.status_code == 200
     body = resp.json()
     assert body["alerted_count"] == 1
+    assert [m["to"] for m in expo_push.sent_messages] == [f"ExponentPushToken[{nearby}]"]
 
 
 # ---------------------------------------------------------------------------

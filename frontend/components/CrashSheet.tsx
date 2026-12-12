@@ -192,7 +192,7 @@ export default function CrashSheet({
                 </View>
               )}
               <Text style={styles.alertDisclaimer}>
-                Sending shares your location so the app can find riders within 5 miles. It does not call 911. If anyone is seriously hurt, call 911 first.
+                Sending shares your approximate location only with opted-in riders within 5 miles. It does not call 911. If anyone is seriously hurt, call 911 first.
               </Text>
             </View>
           )}

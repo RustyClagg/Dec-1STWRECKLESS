@@ -67,3 +67,53 @@ async def app():
 @pytest_asyncio.fixture
 async def db(app):
     return server.db
+
+
+class ExpoPushMock:
+    """Stands in for https://exp.host so tests never hit the network.
+
+    Records every request. By default every message gets an "ok" ticket; set
+    ``ticket_for`` to a callable(message) -> ticket dict to simulate errors, and
+    ``receipts`` to the dict returned by getReceipts.
+    """
+
+    def __init__(self):
+        self.send_batches = []
+        self.receipt_requests = []
+        self.ticket_for = None
+        self.receipts = {}
+        self._ticket_counter = 0
+
+    def handler(self, request):
+        import json
+
+        import httpx
+
+        payload = json.loads(request.content)
+        if request.url.path.endswith("/push/send"):
+            self.send_batches.append(payload)
+            tickets = []
+            for message in payload:
+                if self.ticket_for is not None:
+                    tickets.append(self.ticket_for(message))
+                else:
+                    self._ticket_counter += 1
+                    tickets.append({"status": "ok", "id": f"ticket-{self._ticket_counter}"})
+            return httpx.Response(200, json={"data": tickets})
+        if request.url.path.endswith("/push/getReceipts"):
+            self.receipt_requests.append(payload)
+            return httpx.Response(200, json={"data": self.receipts})
+        return httpx.Response(404)
+
+    @property
+    def sent_messages(self):
+        return [message for batch in self.send_batches for message in batch]
+
+
+@pytest.fixture(autouse=True)
+def expo_push(monkeypatch):
+    import httpx
+
+    mock = ExpoPushMock()
+    monkeypatch.setattr(server, "EXPO_HTTP_TRANSPORT", httpx.MockTransport(mock.handler))
+    return mock

@@ -64,6 +64,8 @@ import {
   SavedCalculation,
   saveCalculationLocally,
   sendNearbyRidersAlert,
+  describeNearbyAlertResult,
+  refreshSharedLocationIfEnabled,
   setLastNearbyAlertSentAt,
   updateEmergencySettings,
 } from '@/lib/appSupport';
@@ -354,6 +356,8 @@ export default function Index() {
 
       pacingSubscriptionRef.current = subscription;
       setIsPacingActive(true);
+      // Riding now: keep the shared location fresh so this rider can get nearby alerts.
+      void refreshSharedLocationIfEnabled({ force: true });
       setIsStartingPocket(false);
       activateKeepAwakeAsync(POCKET_KEEP_AWAKE_TAG).catch(() => {});
       const config = pacingConfigRef.current;
@@ -862,9 +866,11 @@ export default function Index() {
       }
 
       if (isBackendConfigured) {
+        await updateEmergencySettings(emergencyDeviceId, { location });
         const response = await sendNearbyRidersAlert(emergencyDeviceId, location);
         await setLastNearbyAlertSentAt(Date.now());
-        Alert.alert('Alert Sent', response.message);
+        const outcome = describeNearbyAlertResult(response);
+        Alert.alert(outcome.title, outcome.message);
       } else {
         await setLastNearbyAlertSentAt(Date.now());
         Alert.alert(
@@ -908,10 +914,9 @@ export default function Index() {
         };
       }
 
-      const settings = await getEmergencySettings(emergencyDeviceId);
-      if (!settings.location_sharing_enabled) {
-        await updateEmergencySettings(emergencyDeviceId, { location_sharing_enabled: true, location });
-      }
+      // Always store where the rider is right now: the server only accepts an alert sent
+      // from near the rider's own stored location, which may be hours old.
+      await updateEmergencySettings(emergencyDeviceId, { location_sharing_enabled: true, location });
 
       if (!isBackendConfigured) {
         await setLastNearbyAlertSentAt(Date.now());
@@ -924,7 +929,8 @@ export default function Index() {
 
       const response = await sendNearbyRidersAlert(emergencyDeviceId, location, severity);
       await setLastNearbyAlertSentAt(Date.now());
-      return { ok: response.success !== false, title: 'Alert sent', message: response.message };
+      // Title and status come from the real number of riders the alert reached.
+      return describeNearbyAlertResult(response);
     } catch (error: unknown) {
       console.error('Could not send nearby riders alert:', error);
       const reason =
