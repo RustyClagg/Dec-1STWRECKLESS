@@ -18,6 +18,7 @@ import {
   AccessibilityModeButton,
   AccessibilityText as Text,
 } from '@/lib/accessibilityMode';
+import RiderAlertsSetting from '@/components/RiderAlertsSetting';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -78,7 +79,7 @@ export default function SettingsScreen() {
         <AccessibilityModeButton />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} scrollEnabled={false}>
+      <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.sectionEyebrow}>RIDE YOUR WAY</Text>
         <View style={styles.card}>
           <View style={styles.rowHeading}>
@@ -122,6 +123,11 @@ export default function SettingsScreen() {
               })}
             </View>
           )}
+        </View>
+
+        <Text style={styles.sectionEyebrow}>RIDER SAFETY</Text>
+        <View style={styles.card}>
+          <RiderAlertsSetting />
         </View>
 
         <Text style={styles.sectionEyebrow}>YOUR RIDING</Text>

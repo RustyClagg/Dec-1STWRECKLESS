@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import * as Location from 'expo-location';
 
 import {
   DEFAULT_MOTORCYCLE,
@@ -936,6 +937,8 @@ export interface EmergencySettings {
   alert_cooldown_ms: number;
   has_location: boolean;
   last_known_location?: LocationData | null;
+  /** True when the backend holds a push token for this phone (receives nearby alerts). */
+  push_registered?: boolean;
 }
 
 export interface EmergencySettingsUpdate {
@@ -1086,15 +1089,110 @@ export async function logCallForHelp(
   }
 }
 
+/** How urgently the crashed rider wants nearby riders to respond. */
+export type RiderAlertSeverity = 'injured' | 'check_on_me';
+
 export async function sendNearbyRidersAlert(
   emergencyDeviceId: string,
-  location: LocationData
+  location: LocationData,
+  severity?: RiderAlertSeverity
 ): Promise<AlertNearbyRidersResult> {
   return fetchEmergencyJson<AlertNearbyRidersResult>('/api/emergency/alert-nearby-riders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ emergency_device_id: emergencyDeviceId, location }),
+    // `severity` picks the push title ("Rider needs help nearby" vs "Rider down nearby").
+    body: JSON.stringify({
+      emergency_device_id: emergencyDeviceId,
+      location,
+      ...(severity && { severity }),
+    }),
   });
+}
+
+/**
+ * Registers (or clears, with null) this phone's Expo push token for nearby-rider alerts.
+ * Authenticated with the same emergency device id + secret as the other emergency calls.
+ */
+export async function registerPushToken(
+  emergencyDeviceId: string,
+  pushToken: string | null
+): Promise<EmergencySettings> {
+  return fetchEmergencyJson<EmergencySettings>(
+    `/api/emergency/push-token/${encodeURIComponent(emergencyDeviceId)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ push_token: pushToken }),
+    }
+  );
+}
+
+/** Title + message for the result of a nearby-riders alert, built from the real count. */
+export function describeNearbyAlertResult(result: AlertNearbyRidersResult): {
+  ok: boolean;
+  title: string;
+  message: string;
+} {
+  const count = Math.max(0, Math.floor(Number(result.alerted_count) || 0));
+  if (count === 0) {
+    return {
+      ok: false,
+      title: 'No riders reached',
+      message: result.message || 'No riders nearby right now — call 911 if hurt.',
+    };
+  }
+  return {
+    ok: true,
+    title: `Sent to ${count} rider${count === 1 ? '' : 's'}`,
+    message: result.message,
+  };
+}
+
+const LAST_SHARED_LOCATION_REFRESH_KEY = 'wreckless_last_shared_location_refresh_v1';
+const SHARED_LOCATION_REFRESH_MIN_INTERVAL_MS = 10 * 60 * 1000;
+
+/**
+ * Keeps this rider's stored location fresh so they can receive nearby alerts (the backend
+ * ignores locations older than 24h). Only runs when location sharing is already on and
+ * location permission was already granted: it never prompts. Throttled unless `force`.
+ */
+export async function refreshSharedLocationIfEnabled(options?: {
+  location?: LocationData | null;
+  force?: boolean;
+}): Promise<boolean> {
+  if (!isBackendConfigured) {
+    return false;
+  }
+  try {
+    if (!options?.force) {
+      const last = await getStoredJson<number | null>(LAST_SHARED_LOCATION_REFRESH_KEY, null);
+      if (last && Date.now() - last < SHARED_LOCATION_REFRESH_MIN_INTERVAL_MS) {
+        return false;
+      }
+    }
+    const emergencyDeviceId = await getEmergencyDeviceId();
+    const settings = await getEmergencySettings(emergencyDeviceId);
+    if (!settings.location_sharing_enabled) {
+      return false;
+    }
+
+    let location = options?.location ?? null;
+    if (!location) {
+      const permission = await Location.getForegroundPermissionsAsync();
+      if (!permission.granted) {
+        return false;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      location = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+    }
+
+    await updateEmergencySettings(emergencyDeviceId, { location });
+    await setStoredJson(LAST_SHARED_LOCATION_REFRESH_KEY, Date.now());
+    return true;
+  } catch (error) {
+    console.log('Could not refresh shared location:', error);
+    return false;
+  }
 }
 
 export async function getLastNearbyAlertSentAt(): Promise<number | null> {

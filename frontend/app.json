@@ -20,7 +20,8 @@
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
-        "WAKE_LOCK"
+        "WAKE_LOCK",
+        "POST_NOTIFICATIONS"
       ]
     },
     "plugins": [
@@ -52,7 +53,14 @@
       "expo-font",
       "expo-image",
       "expo-status-bar",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#D7192D",
+          "defaultChannel": "rider-alerts"
+        }
+      ]
     ],
     "web": {
       "favicon": "./assets/images/favicon.png"

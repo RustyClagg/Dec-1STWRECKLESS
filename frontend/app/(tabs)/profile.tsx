@@ -394,6 +394,21 @@ export default function Profile() {
           <AccessibilityModeButton />
         </View>
 
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Medical ID"
+          accessibilityHint="Edit the medical info paramedics see after you tap CALL 911"
+          onPress={() => router.navigate('/medical-id')}
+          style={styles.medicalIdRow}
+        >
+          <Ionicons name="medical" size={18} color="#FFFFFF" />
+          <Text style={styles.medicalIdTitle}>Medical ID</Text>
+          <Text style={styles.medicalIdHint} numberOfLines={1}>
+            Shown to paramedics after CALL 911
+          </Text>
+          <Ionicons name="chevron-forward" size={18} color={RACING_THEME.textMuted} />
+        </TouchableOpacity>
+
         <View style={[styles.detailsCard, isCompactPhone && styles.compactDetailsCard]}>
           <Text style={styles.detailTitle}>Rider body weight</Text>
           <Text style={[styles.detailText, isCompactPhone && styles.compactDetailText]} numberOfLines={isCompactPhone ? 1 : undefined}>
@@ -930,6 +945,9 @@ function StatCard({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: RACING_THEME.background },
+  medicalIdRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 12, marginBottom: 8, borderRadius: 10, borderWidth: 1, borderColor: RACING_THEME.primary, backgroundColor: RACING_THEME.primarySoft },
+  medicalIdTitle: { color: RACING_THEME.text, fontSize: 15, fontWeight: '900' },
+  medicalIdHint: { flex: 1, color: RACING_THEME.textSecondary, fontSize: 12 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: RACING_THEME.background },
   scrollContent: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 36 },
   compactScrollContent: { paddingHorizontal: 10, paddingTop: 2, paddingBottom: 4 },
