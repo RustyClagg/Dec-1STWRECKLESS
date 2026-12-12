@@ -1086,14 +1086,23 @@ export async function logCallForHelp(
   }
 }
 
+/** How urgently the crashed rider wants nearby riders to respond. */
+export type RiderAlertSeverity = 'injured' | 'check_on_me';
+
 export async function sendNearbyRidersAlert(
   emergencyDeviceId: string,
-  location: LocationData
+  location: LocationData,
+  severity?: RiderAlertSeverity
 ): Promise<AlertNearbyRidersResult> {
   return fetchEmergencyJson<AlertNearbyRidersResult>('/api/emergency/alert-nearby-riders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ emergency_device_id: emergencyDeviceId, location }),
+    // `severity` is optional; the current backend ignores unknown fields.
+    body: JSON.stringify({
+      emergency_device_id: emergencyDeviceId,
+      location,
+      ...(severity && { severity }),
+    }),
   });
 }
 

@@ -17,7 +17,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Speech from 'expo-speech';
 import { getPreferredUnitSystem, savePreferredUnitSystem } from '@/lib/preferences';
 import type { MeasureScreenHandle, Measurements } from './measure';
@@ -64,7 +65,16 @@ import {
   saveCalculationLocally,
   sendNearbyRidersAlert,
   setLastNearbyAlertSentAt,
+  updateEmergencySettings,
 } from '@/lib/appSupport';
+import type { RiderAlertSeverity } from '@/lib/appSupport';
+import CrashSheet, { RiderAlertOutcome } from '@/components/CrashSheet';
+import NeedHelpButton from '@/components/NeedHelpButton';
+import { PocketMode, RideHome, RideResult, SOSButton } from '@/components/RideScreens';
+
+const POCKET_KEEP_AWAKE_TAG = 'wreckless-pocket-mode';
+const POCKET_CUE_REPEAT_MS = 3000;
+const POCKET_MIN_GAP_MS = 1200;
 
 const MeasureScreen = lazy(() =>
   import('./measure').then((module) => ({ default: module.default }))
@@ -75,6 +85,11 @@ export default function Index() {
   const isCompactPhone = Math.min(windowWidth, windowHeight) <= 430;
   const isWideLayout = windowWidth >= 400 && windowWidth > windowHeight;
   const { startBeginnerGuide } = useBeginnerGuide();
+  const router = useRouter();
+  // Ride flow: opening screen -> scan wizard -> ballpark result / pocket mode
+  const [screen, setScreen] = useState<'ride' | 'scan' | 'result'>('ride');
+  const [showCrashSheet, setShowCrashSheet] = useState(false);
+  const [isStartingPocket, setIsStartingPocket] = useState(false);
   // Input states
   const [rampHeight, setRampHeight] = useState('23');
   const [rampAngle, setRampAngle] = useState('30');
@@ -217,6 +232,8 @@ export default function Index() {
 
   const stopPacing = useCallback(() => {
     pacingRequestedRef.current = false;
+    setIsStartingPocket(false);
+    deactivateKeepAwake(POCKET_KEEP_AWAKE_TAG).catch(() => {});
     pacingSubscriptionRef.current?.remove();
     pacingSubscriptionRef.current = null;
     setIsPacingActive(false);
@@ -233,6 +250,7 @@ export default function Index() {
     useCallback(() => {
       return () => {
         pacingRequestedRef.current = false;
+        deactivateKeepAwake(POCKET_KEEP_AWAKE_TAG).catch(() => {});
         pacingSubscriptionRef.current?.remove();
         pacingSubscriptionRef.current = null;
         setIsPacingActive(false);
@@ -257,32 +275,41 @@ export default function Index() {
     const currentSpeed = config.isMetric
       ? speedMetersPerSecond * 3.6
       : speedMetersPerSecond * 2.236936;
+    // Short spoken cues for Pocket Mode. Hysteresis (1.5 units) stops the cue
+    // flapping when the rider sits right on a boundary.
     const previousStatus = lastPacingStatusRef.current;
     const status =
-      previousStatus === 'Below calculated speed' &&
-      currentSpeed < config.requiredSpeed + 1.5
+      previousStatus === 'FASTER' && currentSpeed < config.requiredSpeed + 1.5
         ? previousStatus
-        : previousStatus === 'Above recommended estimate' &&
-            currentSpeed > config.recommendedSpeed - 1.5
+        : previousStatus === 'SLOWER' && currentSpeed > config.recommendedSpeed - 1.5
           ? previousStatus
           : currentSpeed < config.requiredSpeed
-        ? 'Below calculated speed'
-        : currentSpeed <= config.recommendedSpeed
-          ? 'Within estimated range'
-          : 'Above recommended estimate';
+            ? 'FASTER'
+            : currentSpeed <= config.recommendedSpeed
+              ? 'HOLD IT'
+              : 'SLOWER';
     lastPacingStatusRef.current = status;
     setPacingSpeed(currentSpeed);
     setPacingStatus(status);
 
+    // Speak immediately when the cue changes, otherwise repeat it every few
+    // seconds so the rider keeps hearing it on the approach.
     const now = Date.now();
     const lastAnnouncement = lastPacingAnnouncementRef.current;
-    if (lastAnnouncement?.status === status && now - lastAnnouncement.timestamp < 8000) {
-      return;
+    if (lastAnnouncement) {
+      const sinceLast = now - lastAnnouncement.timestamp;
+      if (sinceLast < POCKET_MIN_GAP_MS) {
+        return;
+      }
+      if (lastAnnouncement.status === status && sinceLast < POCKET_CUE_REPEAT_MS) {
+        return;
+      }
     }
 
     lastPacingAnnouncementRef.current = { status, timestamp: now };
+    const spoken = status === 'HOLD IT' ? 'Hold it' : status === 'FASTER' ? 'Faster' : 'Slower';
     void Speech.stop()
-      .then(() => Speech.speak(status, { language: 'en-US', rate: 0.9 }))
+      .then(() => Speech.speak(spoken, { language: 'en-US', rate: 1.05 }))
       .catch((error: unknown) => {
         console.error('Could not play pacing speech:', error);
       });
@@ -294,7 +321,8 @@ export default function Index() {
     }
 
     pacingRequestedRef.current = true;
-    setPacingStatus('Waiting for GPS speed…');
+    setIsStartingPocket(true);
+    setPacingStatus('');
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!pacingRequestedRef.current) {
@@ -302,7 +330,8 @@ export default function Index() {
       }
       if (permission.status !== 'granted') {
         pacingRequestedRef.current = false;
-        setPacingStatus('Location permission is required for speed guidance.');
+        setIsStartingPocket(false);
+        setPacingStatus('Location permission is required for Pocket Mode.');
         Alert.alert(
           'Location permission needed',
           'Allow location access while using the app to hear live speed guidance.'
@@ -325,11 +354,30 @@ export default function Index() {
 
       pacingSubscriptionRef.current = subscription;
       setIsPacingActive(true);
+      setIsStartingPocket(false);
+      activateKeepAwakeAsync(POCKET_KEEP_AWAKE_TAG).catch(() => {});
+      const config = pacingConfigRef.current;
+      if (config) {
+        const unitWords = config.isMetric ? 'kilometers per hour' : 'miles per hour';
+        lastPacingAnnouncementRef.current = { status: 'intro', timestamp: Date.now() };
+        void Speech.stop()
+          .then(() =>
+            Speech.speak(
+              `Pocket mode on. Target ${Math.round(config.requiredSpeed)} to ${Math.max(
+                Math.round(config.requiredSpeed),
+                Math.round(config.recommendedSpeed)
+              )} ${unitWords}. Start slow.`,
+              { language: 'en-US', rate: 1 }
+            )
+          )
+          .catch(() => {});
+      }
     } catch (error) {
       if (!pacingRequestedRef.current) {
         return;
       }
       pacingRequestedRef.current = false;
+      setIsStartingPocket(false);
       console.error('Could not start live speed guidance:', error);
       setPacingStatus('Could not start speed guidance. Check location settings and try again.');
       Alert.alert('Could not start speed guidance', 'Check location settings and try again.');
@@ -508,7 +556,7 @@ export default function Index() {
       data = applyMotorcycleAdjustmentsToResult(data, calculationMotorcycle);
 
       setResult(data);
-      setShowResultsPage(true);
+      setScreen('result');
       // Start animation
       setAnimationProgress(0);
       setIsAnimating(true);
@@ -746,7 +794,11 @@ export default function Index() {
 
   const confirmCallForHelp = async () => {
     setShowCallHelpModal(false);
+    await dial911();
+  };
 
+  /** Logs (best effort, never awaited) and opens the dialer with 911. */
+  const dial911 = async () => {
     // Logging is strictly best-effort and silent: console.log only, never an Alert,
     // and never awaited before opening the dialer so emergency calling is never delayed.
     void (async () => {
@@ -825,6 +877,82 @@ export default function Index() {
     } finally {
       setIsSendingAlert(false);
     }
+  };
+
+  /**
+   * Nearby-riders alert from the Crash screen. Pressing a severity button is
+   * the rider's consent, so location sharing is switched on if it was off.
+   * Returns an outcome for the Crash screen to show inline (Alert.alert does
+   * nothing on web).
+   */
+  const sendCrashRiderAlert = async (severity: RiderAlertSeverity): Promise<RiderAlertOutcome> => {
+    const lastSentAt = await getLastNearbyAlertSentAt();
+    const remainingCooldownMs = getRemainingAlertCooldownMs(lastSentAt);
+    if (remainingCooldownMs > 0) {
+      return {
+        ok: false,
+        title: 'Alert already sent',
+        message: `You can send another rider alert in ${Math.ceil(remainingCooldownMs / 1000)} seconds. Call 911 if you need help now.`,
+      };
+    }
+
+    setIsSendingAlert(true);
+    try {
+      const emergencyDeviceId = await getEmergencyDeviceId();
+      const location = currentLocation ?? (await loadCurrentLocation());
+      if (!location) {
+        return {
+          ok: false,
+          title: 'Location needed',
+          message: 'Allow location access so the app can find riders within 5 miles. Call 911 if you need help now.',
+        };
+      }
+
+      const settings = await getEmergencySettings(emergencyDeviceId);
+      if (!settings.location_sharing_enabled) {
+        await updateEmergencySettings(emergencyDeviceId, { location_sharing_enabled: true, location });
+      }
+
+      if (!isBackendConfigured) {
+        await setLastNearbyAlertSentAt(Date.now());
+        return {
+          ok: false,
+          title: 'Could not reach riders',
+          message: 'Nearby riders could not be notified because the backend is not configured. Call 911 directly for real emergencies.',
+        };
+      }
+
+      const response = await sendNearbyRidersAlert(emergencyDeviceId, location, severity);
+      await setLastNearbyAlertSentAt(Date.now());
+      return { ok: response.success !== false, title: 'Alert sent', message: response.message };
+    } catch (error: unknown) {
+      console.error('Could not send nearby riders alert:', error);
+      const reason =
+        error instanceof BackendConnectionError
+          ? 'No connection to the alert server.'
+          : error instanceof BackendHttpError
+            ? `The alert server answered with an error (${error.status}).`
+            : 'Something went wrong sending the alert.';
+      return {
+        ok: false,
+        title: 'Alert failed',
+        message: `${reason} Call 911 directly if you need help.`,
+      };
+    } finally {
+      setIsSendingAlert(false);
+    }
+  };
+
+  const goToRide = () => {
+    measureScreenRef.current?.stopAngleMeasurement();
+    setScreen('ride');
+  };
+
+  const startScan = () => {
+    stopPacing();
+    setInputMethod('measure');
+    setInputStep(0);
+    setScreen('scan');
   };
 
   const distanceUnit = useMetric ? 'm' : 'ft';
@@ -1460,6 +1588,235 @@ export default function Index() {
     );
   };
 
+  // Full calculation details (trajectory, parameters, metrics) behind the ballpark result.
+  const detailsModal = (
+    <Modal
+      visible={showResultsPage && result !== null}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={() => {
+      setShowResultsPage(false);
+    }}
+    >
+      <SafeAreaView style={styles.resultsPage}>
+        <View
+          style={[
+            styles.resultsPageHeader,
+            isCompactPhone && styles.compactResultsPageHeader,
+          ]}
+        >
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Back to ballpark speed"
+            onPress={() => {
+      setShowResultsPage(false);
+    }}
+            style={styles.resultsBackButton}
+          >
+            <Ionicons name="arrow-back" size={22} color={RACING_THEME.text} />
+          </TouchableOpacity>
+          <Image
+            source={require('../../assets/images/wreckless-racing-logo.jpeg')}
+            style={[
+              styles.resultsPageLogo,
+              isCompactPhone && styles.compactResultsPageLogo,
+            ]}
+            resizeMode="contain"
+            accessible
+            accessibilityLabel="Wreck-Less Results logo"
+          />
+          <View style={styles.resultsBackButtonPlaceholder} />
+        </View>
+        <ScrollView
+          style={styles.resultsPageScroll}
+          contentContainerStyle={styles.resultsPageContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {result && (
+      <View style={styles.resultsContainer}>
+        <View style={styles.resultsHeader}>
+          <Text style={styles.resultsTitle}>
+            <Ionicons name="checkmark-circle" size={22} color={RACING_THEME.accent} /> Results
+          </Text>
+          <View style={styles.resultActions}>
+            <TouchableOpacity onPress={handleQuickShare} style={styles.actionButton}>
+              <Ionicons name="share-social" size={20} color={RACING_THEME.text} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={openSaveModal} style={styles.actionButton}>
+              <Ionicons name="bookmark" size={20} color={RACING_THEME.accent} />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={[styles.resultsDashboard, isWideLayout && styles.resultsDashboardWide]}>
+          <View style={styles.resultsSpeedColumn}>
+            <View style={[styles.resultsSpeedRow, isWideLayout && styles.resultsSpeedRowWide]}>
+              <View style={styles.resultsSpeedCard}>
+                <Text style={styles.resultsSpeedLabel}>Required Speed</Text>
+                <Text style={styles.resultsSpeedValue}>
+                  {useMetric ? result.required_speed_kph : result.required_speed_mph} {speedUnit}
+                </Text>
+              </View>
+              <View style={[styles.resultsSpeedCard, styles.resultsRecommendedCard]}>
+                <Text style={styles.resultsSpeedLabel}>Recommended Speed</Text>
+                <Text style={styles.resultsSpeedValue}>
+                  {useMetric ? result.safety_speed_kph : result.safety_speed_mph} {speedUnit}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.resultsDetailsColumn}>
+            {/* Trajectory Visualization */}
+            {renderTrajectory()}
+            <View style={styles.parametersPanel}>
+              <Text style={styles.parametersHeading}>Parameters Breakdown</Text>
+              <View style={styles.parametersGrid}>
+                <View style={styles.parameterItem}>
+                  <Text style={styles.parameterLabel}>Gap</Text>
+                  <Text style={styles.parameterValue}>
+                    {Number(result.input_data.gap_distance).toFixed(1)} {resultDistanceUnit}
+                  </Text>
+                </View>
+                <View style={styles.parameterItem}>
+                  <Text style={styles.parameterLabel}>Landing Height</Text>
+                  <Text style={styles.parameterValue}>
+                    {Number(result.input_data.landing_height || 0).toFixed(1)} {resultDistanceUnit}
+                  </Text>
+                </View>
+                <View style={styles.parameterItem}>
+                  <Text style={styles.parameterLabel}>Ramp Height</Text>
+                  <Text style={styles.parameterValue}>
+                    {Number(result.input_data.ramp_height || 0).toFixed(1)} {resultDistanceUnit}
+                  </Text>
+                </View>
+                <View style={styles.parameterItem}>
+                  <Text style={styles.parameterLabel}>Body Weight</Text>
+                  <Text style={styles.parameterValue}>
+                    {Number(result.input_data.rider_weight).toFixed(0)} {resultWeightUnit}
+                  </Text>
+                </View>
+                <View style={styles.parameterItem}>
+                  <Text style={styles.parameterLabel}>Ramp Angle</Text>
+                  <Text style={styles.parameterValue}>{result.input_data.ramp_angle}°</Text>
+                </View>
+                <View style={styles.parameterItem}>
+                  <Text style={styles.parameterLabel}>Bike Weight</Text>
+                  <Text style={styles.parameterValue}>
+                    {Number(result.input_data.bike_weight).toFixed(0)} {resultWeightUnit}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showBreakdown }}
+          onPress={() => setShowBreakdown((visible) => !visible)}
+          style={styles.breakdownButton}
+        >
+          <Ionicons name={showBreakdown ? 'chevron-up' : 'analytics'} size={20} color={RACING_THEME.text} />
+          <Text style={styles.breakdownButtonText}>
+            {showBreakdown ? 'Hide Flight Metrics' : 'Additional Flight Metrics'}
+          </Text>
+        </TouchableOpacity>
+
+        {showBreakdown && (
+          <View style={styles.statsGrid}>
+            <View style={styles.statCard}>
+              <Ionicons name="arrow-up" size={20} color={RACING_THEME.accent} />
+              <Text style={styles.statValue}>
+                {useMetric ? result.max_height_meters : result.max_height_feet}
+                {useMetric ? 'm' : 'ft'}
+              </Text>
+              <Text style={styles.statLabel}>Max Height</Text>
+            </View>
+            <View style={styles.statCard}>
+              <Ionicons name="arrow-down" size={20} color={RACING_THEME.text} />
+              <Text style={styles.statValue}>
+                {useMetric ? result.landing_velocity_kph : result.landing_velocity_mph}
+                {speedUnit}
+              </Text>
+              <Text style={styles.statLabel}>Landing Speed</Text>
+            </View>
+            <View style={styles.statCard}>
+              <Ionicons name="fitness" size={20} color={RACING_THEME.accent} />
+              <Text style={styles.statValue}>
+                {useMetric ? result.total_weight_kg : result.total_weight_lbs}
+                {weightUnit}
+              </Text>
+              <Text style={styles.statLabel}>Total Weight</Text>
+            </View>
+            <View style={styles.statCard}>
+              <Ionicons name="time" size={20} color={RACING_THEME.text} />
+              <Text style={styles.statValue}>{result.flight_time_seconds}s</Text>
+              <Text style={styles.statLabel}>Flight Time</Text>
+            </View>
+          </View>
+        )}
+
+        {result.warnings && result.warnings.length > 0 && (
+          <View style={styles.safetyNotice} accessibilityRole="alert">
+            <Ionicons name="warning" size={16} color={RACING_THEME.accent} />
+            <View style={styles.safetyNoticeCopy}>
+              <Text style={styles.safetyNoticeTitle}>Safety notes</Text>
+              <Text style={styles.safetyNoticeText}>
+                {result.warnings.join(' • ')}
+              </Text>
+            </View>
+          </View>
+        )}
+
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Back to ballpark speed"
+          onPress={() => {
+      setShowResultsPage(false);
+    }}
+          style={styles.resultsBackCta}
+        >
+          <Text style={styles.resultsBackCtaText}>Back to Ballpark</Text>
+        </TouchableOpacity>
+
+      </View>
+          )}
+        </ScrollView>
+        <View style={styles.emergencyFooter}>
+          <View style={styles.emergencyActionsRow}>
+            <TouchableOpacity
+              style={styles.callHelpButton}
+              onPress={openCallHelpModal}
+              accessibilityRole="button"
+              accessibilityLabel="Call for Help. Opens your phone dialer pre-filled with 911."
+            >
+              <Ionicons name="alert-circle" size={24} color={RACING_THEME.text} />
+              <Text style={styles.callHelpButtonText}>Call for Help</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.alertRidersButton}
+              onPress={openAlertRidersModal}
+              disabled={isSendingAlert}
+              accessibilityRole="button"
+              accessibilityLabel="Alert Nearby Riders. Notifies opted-in riders within 5 miles that help may be needed."
+            >
+              {isSendingAlert ? (
+                <ActivityIndicator color={RACING_THEME.text} />
+              ) : (
+                <>
+                  <Ionicons name="heart" size={24} color={RACING_THEME.text} />
+                  <Text style={styles.alertRidersButtonText}>Alert Nearby Riders</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </SafeAreaView>
+    </Modal>
+  );
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
@@ -1474,6 +1831,64 @@ export default function Index() {
           accessibilityIgnoresInvertColors
         />
       </View>
+      {screen === 'ride' || (screen === 'result' && !result) ? (
+        <RideHome
+          onScan={startScan}
+          onSOS={() => setShowCrashSheet(true)}
+          onHelp={startBeginnerGuide}
+          onEnterManually={() => {
+            stopPacing();
+            setInputMethod('manual');
+            setInputStep(0);
+            setScreen('scan');
+          }}
+          lastResult={
+            result
+              ? {
+                  speed: useMetric ? result.required_speed_kph : result.required_speed_mph,
+                  unit: speedUnit,
+                }
+              : null
+          }
+          onOpenLastResult={() => setScreen('result')}
+        />
+      ) : null}
+      {screen === 'result' && result ? (
+        isPacingActive ? (
+          <PocketMode
+            cue={pacingStatus}
+            currentSpeed={pacingSpeed}
+            requiredSpeed={useMetric ? result.required_speed_kph : result.required_speed_mph}
+            recommendedSpeed={useMetric ? result.safety_speed_kph : result.safety_speed_mph}
+            unit={speedUnit}
+            onStop={stopPacing}
+            onSOS={() => setShowCrashSheet(true)}
+          />
+        ) : (
+          <RideResult
+            requiredSpeed={useMetric ? result.required_speed_kph : result.required_speed_mph}
+            recommendedSpeed={useMetric ? result.safety_speed_kph : result.safety_speed_mph}
+            unit={speedUnit}
+            warnings={result.warnings}
+            isStartingPocket={isStartingPocket}
+            pocketStatus={pacingStatus}
+            onStartPocket={() => void startPacing()}
+            onDetails={() => {
+              setAnimationProgress(0);
+              setIsAnimating(true);
+              setShowResultsPage(true);
+            }}
+            onSave={() => void openSaveModal()}
+            onRescan={startScan}
+            onBack={() => {
+              stopPacing();
+              setScreen('ride');
+            }}
+            onSOS={() => setShowCrashSheet(true)}
+          />
+        )
+      ) : null}
+      {screen === 'scan' && (
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -1483,34 +1898,23 @@ export default function Index() {
           accessibilityLabel="WreckLess Jump Calculator"
           style={[
             styles.sloganHeader,
-            isCompactPhone &&
-              (inputMethod === 'manual' ? styles.compactSloganHeader : styles.compactTextHeader),
+            isCompactPhone && styles.compactSloganHeader,
           ]}
         >
-          {inputMethod === 'manual' ? (
-            <View style={styles.sloganCopy}>
-              <Image
-                source={require('../../assets/images/wreckless-racing-logo.jpeg')}
-                style={[styles.headerLogo, isCompactPhone && styles.compactHeaderLogo]}
-                resizeMode="contain"
-                accessible
-                accessibilityLabel="Wreck-Less Jump Calculator"
-              />
-            </View>
-          ) : (
-            <Text style={styles.pageTitle}>MEASURE JUMP</Text>
-          )}
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Back to Ride"
+            onPress={goToRide}
+            style={styles.instructionsButton}
+          >
+            <Ionicons name="arrow-back" size={24} color={RACING_THEME.text} />
+          </TouchableOpacity>
+          {/* No logo/title here so Back, Need help? and SOS all fit; the tabs below name the mode. */}
+          <View style={styles.sloganCopy} />
           <View style={styles.headerActions}>
             <AccessibilityModeButton />
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Instructions"
-              accessibilityHint="Replay the beginner walkthrough"
-              onPress={startBeginnerGuide}
-              style={styles.instructionsButton}
-            >
-              <Ionicons name="help-circle-outline" size={16} color={RACING_THEME.accent} />
-            </TouchableOpacity>
+            <NeedHelpButton onPress={startBeginnerGuide} />
+            <SOSButton onPress={() => setShowCrashSheet(true)} />
           </View>
         </View>
         <View
@@ -1795,278 +2199,6 @@ export default function Index() {
           </TouchableOpacity>
         </View>
 
-        {/* Results page */}
-          <Modal
-            visible={showResultsPage && result !== null}
-            animationType="slide"
-            presentationStyle="fullScreen"
-            onRequestClose={() => {
-              stopPacing();
-              setShowResultsPage(false);
-              setResult(null);
-            }}
-          >
-            <SafeAreaView style={styles.resultsPage}>
-              <View
-                style={[
-                  styles.resultsPageHeader,
-                  isCompactPhone && styles.compactResultsPageHeader,
-                ]}
-              >
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Back to jump calculator"
-                  onPress={() => {
-                    stopPacing();
-                    setShowResultsPage(false);
-                    setResult(null);
-                  }}
-                  style={styles.resultsBackButton}
-                >
-                  <Ionicons name="arrow-back" size={22} color={RACING_THEME.text} />
-                </TouchableOpacity>
-                <Image
-                  source={require('../../assets/images/wreckless-racing-logo.jpeg')}
-                  style={[
-                    styles.resultsPageLogo,
-                    isCompactPhone && styles.compactResultsPageLogo,
-                  ]}
-                  resizeMode="contain"
-                  accessible
-                  accessibilityLabel="Wreck-Less Results logo"
-                />
-                <View style={styles.resultsBackButtonPlaceholder} />
-              </View>
-              <ScrollView
-                style={styles.resultsPageScroll}
-                contentContainerStyle={styles.resultsPageContent}
-                showsVerticalScrollIndicator={false}
-              >
-                {result && (
-            <View style={styles.resultsContainer}>
-              <View style={styles.resultsHeader}>
-                <Text style={styles.resultsTitle}>
-                  <Ionicons name="checkmark-circle" size={22} color={RACING_THEME.accent} /> Results
-                </Text>
-                <View style={styles.resultActions}>
-                  <TouchableOpacity onPress={handleQuickShare} style={styles.actionButton}>
-                    <Ionicons name="share-social" size={20} color={RACING_THEME.text} />
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={openSaveModal} style={styles.actionButton}>
-                    <Ionicons name="bookmark" size={20} color={RACING_THEME.accent} />
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={[styles.resultsDashboard, isWideLayout && styles.resultsDashboardWide]}>
-                <View style={styles.resultsSpeedColumn}>
-                  <View style={[styles.resultsSpeedRow, isWideLayout && styles.resultsSpeedRowWide]}>
-                    <View style={styles.resultsSpeedCard}>
-                      <Text style={styles.resultsSpeedLabel}>Required Speed</Text>
-                      <Text style={styles.resultsSpeedValue}>
-                        {useMetric ? result.required_speed_kph : result.required_speed_mph} {speedUnit}
-                      </Text>
-                    </View>
-                    <View style={[styles.resultsSpeedCard, styles.resultsRecommendedCard]}>
-                      <Text style={styles.resultsSpeedLabel}>Recommended Speed</Text>
-                      <Text style={styles.resultsSpeedValue}>
-                        {useMetric ? result.safety_speed_kph : result.safety_speed_mph} {speedUnit}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.resultsDetailsColumn}>
-                  {/* Trajectory Visualization */}
-                  {renderTrajectory()}
-                  <View style={styles.parametersPanel}>
-                    <Text style={styles.parametersHeading}>Parameters Breakdown</Text>
-                    <View style={styles.parametersGrid}>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Gap</Text>
-                        <Text style={styles.parameterValue}>
-                          {Number(result.input_data.gap_distance).toFixed(1)} {resultDistanceUnit}
-                        </Text>
-                      </View>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Landing Height</Text>
-                        <Text style={styles.parameterValue}>
-                          {Number(result.input_data.landing_height || 0).toFixed(1)} {resultDistanceUnit}
-                        </Text>
-                      </View>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Ramp Height</Text>
-                        <Text style={styles.parameterValue}>
-                          {Number(result.input_data.ramp_height || 0).toFixed(1)} {resultDistanceUnit}
-                        </Text>
-                      </View>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Body Weight</Text>
-                        <Text style={styles.parameterValue}>
-                          {Number(result.input_data.rider_weight).toFixed(0)} {resultWeightUnit}
-                        </Text>
-                      </View>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Ramp Angle</Text>
-                        <Text style={styles.parameterValue}>{result.input_data.ramp_angle}°</Text>
-                      </View>
-                      <View style={styles.parameterItem}>
-                        <Text style={styles.parameterLabel}>Bike Weight</Text>
-                        <Text style={styles.parameterValue}>
-                          {Number(result.input_data.bike_weight).toFixed(0)} {resultWeightUnit}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.resultsControlsRow}>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={isPacingActive ? 'Stop speed guidance' : 'Start speed guidance'}
-                  accessibilityHint="Compares your live GPS speed with this calculation."
-                  onPress={() => {
-                    if (isPacingActive) {
-                      stopPacing();
-                    } else {
-                      void startPacing();
-                    }
-                  }}
-                  style={styles.pacingButton}
-                >
-                  <Ionicons
-                    name={isPacingActive ? 'volume-mute' : 'volume-high'}
-                    size={22}
-                    color={RACING_THEME.text}
-                  />
-                  <Text style={styles.pacingButtonText}>Speed Guidance</Text>
-                </TouchableOpacity>
-              </View>
-              <View style={styles.pacingSection}>
-                {!!pacingStatus && (
-                  <View style={styles.pacingStatusRow}>
-                    <View style={styles.pacingStatusCopy}>
-                      <Text style={styles.pacingStatusText}>
-                        {pacingStatus || 'Waiting for GPS speed…'}
-                      </Text>
-                      <Text style={styles.pacingSpeedText}>
-                        {pacingSpeed === null ? '—' : pacingSpeed.toFixed(1)} {speedUnit}
-                      </Text>
-                    </View>
-                  </View>
-                )}
-                <Text style={styles.pacingDisclaimer}>
-                  Keep the app open for live GPS updates. GPS can lag; this is only an estimate, not a safety or go/no-go signal. Ride only on a closed course with qualified supervision, and never use audio that blocks awareness of hazards.
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityState={{ expanded: showBreakdown }}
-                onPress={() => setShowBreakdown((visible) => !visible)}
-                style={styles.breakdownButton}
-              >
-                <Ionicons name={showBreakdown ? 'chevron-up' : 'analytics'} size={20} color={RACING_THEME.text} />
-                <Text style={styles.breakdownButtonText}>
-                  {showBreakdown ? 'Hide Flight Metrics' : 'Additional Flight Metrics'}
-                </Text>
-              </TouchableOpacity>
-
-              {showBreakdown && (
-                <View style={styles.statsGrid}>
-                  <View style={styles.statCard}>
-                    <Ionicons name="arrow-up" size={20} color={RACING_THEME.accent} />
-                    <Text style={styles.statValue}>
-                      {useMetric ? result.max_height_meters : result.max_height_feet}
-                      {useMetric ? 'm' : 'ft'}
-                    </Text>
-                    <Text style={styles.statLabel}>Max Height</Text>
-                  </View>
-                  <View style={styles.statCard}>
-                    <Ionicons name="arrow-down" size={20} color={RACING_THEME.text} />
-                    <Text style={styles.statValue}>
-                      {useMetric ? result.landing_velocity_kph : result.landing_velocity_mph}
-                      {speedUnit}
-                    </Text>
-                    <Text style={styles.statLabel}>Landing Speed</Text>
-                  </View>
-                  <View style={styles.statCard}>
-                    <Ionicons name="fitness" size={20} color={RACING_THEME.accent} />
-                    <Text style={styles.statValue}>
-                      {useMetric ? result.total_weight_kg : result.total_weight_lbs}
-                      {weightUnit}
-                    </Text>
-                    <Text style={styles.statLabel}>Total Weight</Text>
-                  </View>
-                  <View style={styles.statCard}>
-                    <Ionicons name="time" size={20} color={RACING_THEME.text} />
-                    <Text style={styles.statValue}>{result.flight_time_seconds}s</Text>
-                    <Text style={styles.statLabel}>Flight Time</Text>
-                  </View>
-                </View>
-              )}
-
-              {result.warnings && result.warnings.length > 0 && (
-                <View style={styles.safetyNotice} accessibilityRole="alert">
-                  <Ionicons name="warning" size={16} color={RACING_THEME.accent} />
-                  <View style={styles.safetyNoticeCopy}>
-                    <Text style={styles.safetyNoticeTitle}>Safety notes</Text>
-                    <Text style={styles.safetyNoticeText}>
-                      {result.warnings.join(' • ')}
-                    </Text>
-                  </View>
-                </View>
-              )}
-
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Back to jump calculator"
-                onPress={() => {
-                  stopPacing();
-                  setShowResultsPage(false);
-                  setResult(null);
-                }}
-                style={styles.resultsBackCta}
-              >
-                <Text style={styles.resultsBackCtaText}>Back</Text>
-              </TouchableOpacity>
-
-            </View>
-                )}
-              </ScrollView>
-              <View style={styles.emergencyFooter}>
-                <View style={styles.emergencyActionsRow}>
-                  <TouchableOpacity
-                    style={styles.callHelpButton}
-                    onPress={openCallHelpModal}
-                    accessibilityRole="button"
-                    accessibilityLabel="Call for Help. Opens your phone dialer pre-filled with 911."
-                  >
-                    <Ionicons name="alert-circle" size={24} color={RACING_THEME.text} />
-                    <Text style={styles.callHelpButtonText}>Call for Help</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.alertRidersButton}
-                    onPress={openAlertRidersModal}
-                    disabled={isSendingAlert}
-                    accessibilityRole="button"
-                    accessibilityLabel="Alert Nearby Riders. Notifies opted-in riders within 5 miles that help may be needed."
-                  >
-                    {isSendingAlert ? (
-                      <ActivityIndicator color={RACING_THEME.text} />
-                    ) : (
-                      <>
-                        <Ionicons name="heart" size={24} color={RACING_THEME.text} />
-                        <Text style={styles.alertRidersButtonText}>Alert Nearby Riders</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </SafeAreaView>
-          </Modal>
         </View>
 
         {inputMethod === 'measure' && (
@@ -2090,6 +2222,18 @@ export default function Index() {
           </View>
         )}
       </KeyboardAvoidingView>
+      )}
+
+      {detailsModal}
+
+      <CrashSheet
+        visible={showCrashSheet}
+        onClose={() => setShowCrashSheet(false)}
+        onCall911={dial911}
+        onSendRiderAlert={sendCrashRiderAlert}
+        isSendingAlert={isSendingAlert}
+        onEditMedicalId={() => router.push('/medical-id')}
+      />
 
       {/* Save Modal */}
       <Modal
