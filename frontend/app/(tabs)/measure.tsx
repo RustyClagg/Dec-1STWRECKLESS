@@ -23,6 +23,9 @@ import * as ImagePicker from 'expo-image-picker';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { useAppCanvasDimensions } from '@/lib/appCanvas';
 import { RACING_THEME, RACING_FONT } from '@/lib/appTheme';
+
+// Temporary: on the web preview, Next works without a measurement so every step can be viewed.
+const PREVIEW_NEXT = Platform.OS === 'web';
 import {
   AccessibilityModeButton,
   AccessibilityText as Text,
@@ -242,8 +245,10 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
       return measurements.landingHeight !== null;
     };
 
+    const canGoNext = () => hasCurrentValue() || (PREVIEW_NEXT && step < 3);
+
     const nextStep = () => {
-      if (!hasCurrentValue()) return;
+      if (!canGoNext()) return;
       if (step < 3) {
         setMeasurePoints([]);
         setStep(step + 1);
@@ -484,11 +489,11 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
           <TouchableOpacity
             style={[
               styles.nextButton,
-              !hasCurrentValue() && styles.nextButtonDisabled,
+              !canGoNext() && styles.nextButtonDisabled,
               isCompactPhone && styles.compactNextButton,
             ]}
             onPress={nextStep}
-            disabled={!hasCurrentValue()}
+            disabled={!canGoNext()}
             accessibilityRole="button"
           >
             <Text style={styles.nextButtonText}>
@@ -497,7 +502,7 @@ const MeasureScreen = forwardRef<MeasureScreenHandle, MeasureScreenProps>(
             <Ionicons
               name="arrow-forward"
               size={20}
-              color={RACING_THEME.accent}
+              color="#FFFFFF"
             />
           </TouchableOpacity>
         </View>
@@ -899,12 +904,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    borderRadius: 0,
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderColor: 'transparent',
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
+    borderRadius: 14,
+    backgroundColor: RACING_THEME.primary,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    borderTopColor: '#FFFFFF',
+    borderBottomColor: '#FFFFFF',
     paddingHorizontal: 16,
     shadowOpacity: 0,
     shadowRadius: 0,
@@ -913,27 +918,27 @@ const styles = StyleSheet.create({
   compactNextButton: {
     minWidth: 132,
     minHeight: 48,
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderColor: 'transparent',
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderRadius: 0,
+    backgroundColor: RACING_THEME.primary,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    borderTopColor: '#FFFFFF',
+    borderBottomColor: '#FFFFFF',
+    borderRadius: 14,
     shadowOpacity: 0,
     shadowRadius: 0,
     elevation: 0,
   },
   nextButtonDisabled: {
-    opacity: 0.38,
+    opacity: 0.55,
   },
   nextButtonText: {
-    color: RACING_THEME.accent,
+    color: '#FFFFFF',
     fontFamily: RACING_FONT.display,
     fontSize: 16,
     fontWeight: '900',
     fontStyle: 'italic',
   },
   compactNextButtonText: {
-    color: RACING_THEME.accent,
+    color: '#FFFFFF',
   },
 });

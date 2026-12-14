@@ -39,4 +39,4 @@ yarn-error.*
 *.tsbuildinfo
 
 app-example
-.metro-cache/
+.metro-cache/dist-web/

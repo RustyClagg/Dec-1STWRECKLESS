@@ -26,6 +26,9 @@ import { useBeginnerGuide } from '@/lib/BeginnerGuideContext';
 import type { MotorcycleModel } from '@/lib/motorcycleData';
 import { useAppCanvasDimensions } from '@/lib/appCanvas';
 import { RACING_THEME } from '@/lib/appTheme';
+
+// Temporary: on the web preview, Next skips validation so every step can be viewed.
+const PREVIEW_NEXT = Platform.OS === 'web';
 import {
   AccessibilityModeButton,
   AccessibilityText as Text,
@@ -1133,6 +1136,12 @@ export default function Index() {
     if (!currentInputStep) {
       return;
     }
+    // Web preview: let Next always move forward so every page can be seen.
+    if (PREVIEW_NEXT) {
+      setFocusedField(null);
+      setInputStep((step) => Math.min(step + 1, inputSteps.length - 1));
+      return;
+    }
 
     const value = currentSlider
       ? currentInputStep.value.trim() || String(currentSlider.value)
@@ -2184,7 +2193,7 @@ export default function Index() {
             style={[styles.inputWizardNextButton, isCompactPhone && styles.compactInputWizardNextButton]}
           >
             {isLoading ? (
-              <ActivityIndicator color={RACING_THEME.accent} />
+              <ActivityIndicator color="#FFFFFF" />
             ) : (
               <>
                 <Text
@@ -2198,7 +2207,7 @@ export default function Index() {
                 <Ionicons
                   name={isFinalInputStep ? 'calculator' : 'arrow-forward'}
                   size={20}
-                  color={RACING_THEME.accent}
+                  color="#FFFFFF"
                 />
               </>
             )}
@@ -2910,12 +2919,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderColor: 'transparent',
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderRadius: 0,
+    backgroundColor: RACING_THEME.primary,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    borderTopColor: '#FFFFFF',
+    borderBottomColor: '#FFFFFF',
+    borderRadius: 14,
     paddingHorizontal: 18,
     paddingVertical: 12,
     marginBottom: 4,
@@ -2927,12 +2936,12 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     minWidth: 92,
     minHeight: 48,
-    backgroundColor: 'transparent',
-    borderWidth: 0,
-    borderColor: 'transparent',
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderRadius: 0,
+    backgroundColor: RACING_THEME.primary,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    borderTopColor: '#FFFFFF',
+    borderBottomColor: '#FFFFFF',
+    borderRadius: 14,
     paddingVertical: 8,
     marginBottom: 0,
     shadowOpacity: 0,
@@ -2948,14 +2957,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   inputWizardNextText: {
-    color: RACING_THEME.accent,
+    color: '#FFFFFF',
     fontFamily: 'TekoBold',
     fontSize: 17,
     fontWeight: '900',
     fontStyle: 'italic',
   },
   compactInputWizardNextText: {
-    color: RACING_THEME.accent,
+    color: '#FFFFFF',
   },
   wideFormContainer: {
     gap: 6,
