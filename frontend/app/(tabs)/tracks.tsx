@@ -36,7 +36,7 @@ import {
   useTracks,
 } from '@/lib/tracks';
 import { CAN_SIMULATE, getSimulateDefault, setSimulateDefault, type TrackFix, useTrackGps } from '@/lib/useTrackGps';
-import { MIN_TAP, MONO, RADIUS, V2 } from '@/lib/v2Theme';
+import { MIN_TAP, MONO, RADIUS, V2 , useV2Theme } from '@/lib/v2Theme';
 
 const KEEP_AWAKE_TAG = 'wreckless-track-mode';
 const APPROX_NOTE = 'GPS timing is approximate, about ±1–2 seconds. Great for beating yourself, not for race results.';
@@ -688,7 +688,7 @@ function TimedRun({
       )}
       <TrackTrace path={track.path} live={running ? trail : undefined} rider={gps.lastFix} height={210} label="Track with your position" />
       {running ? (
-        <BigButton icon="stop" label="STOP BY HAND" onPress={() => finishRun(Date.now(), true)} testID="manual-stop" />
+        <BigButton icon="stop" label="STOP BY HAND" onPress={() => finishRun(Date.now(), true)} kind="stop" testID="manual-stop" />
       ) : (
         <BigButton icon="play" label="START BY HAND" onPress={() => startRun(Date.now(), true)} kind="go" testID="manual-start" />
       )}
@@ -775,12 +775,14 @@ function BigButton({
   label: string;
   onPress: () => void;
   icon?: keyof typeof Ionicons.glyphMap;
-  kind?: 'primary' | 'go' | 'ghost';
+  kind?: 'primary' | 'go' | 'stop' | 'ghost';
   disabled?: boolean;
   testID?: string;
 }) {
-  const bg = kind === 'primary' ? V2.red : kind === 'go' ? V2.hold : 'transparent';
-  const fg = kind === 'go' ? V2.black : V2.white;
+  const theme = useV2Theme();
+  // 'stop' keeps the fixed red so STOP never looks like GO in a green scheme.
+  const bg = kind === 'primary' ? theme.accent : kind === 'go' ? V2.hold : kind === 'stop' ? V2.red : 'transparent';
+  const fg = kind === 'go' ? V2.black : kind === 'primary' ? theme.onAccent : V2.white;
   return (
     <TouchableOpacity
       accessibilityRole="button"

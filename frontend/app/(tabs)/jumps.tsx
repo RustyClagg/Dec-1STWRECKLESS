@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRouter } from 'expo-router';
 import { AccessibilityText as Text } from '@/lib/accessibilityMode';
 import { requestOpenScan, useRecentScans } from '@/lib/recentScans';
-import { MIN_TAP, RADIUS, V2 } from '@/lib/v2Theme';
+import { MIN_TAP, RADIUS, V2 , useV2Theme } from '@/lib/v2Theme';
 import V2Header from '@/components/v2/V2Header';
 import { RecentJumpRow } from '@/components/RideScreens';
 import TrackRow from '@/components/tracks/TrackRow';
@@ -15,6 +15,7 @@ import { getPreferredUnitSystem } from '@/lib/preferences';
 
 /** Jumps tab: every scan on this device, plus the saved-spots log and explore map. */
 export default function JumpsScreen() {
+  const theme = useV2Theme();
   const router = useRouter();
   const navigation = useNavigation();
   const { scans } = useRecentScans();
@@ -60,11 +61,11 @@ export default function JumpsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Create track"
           onPress={() => openTracks({ kind: 'create' })}
-          style={styles.createBtn}
+          style={[styles.createBtn, { backgroundColor: theme.accent }]}
           testID="jumps-create-track"
         >
-          <Ionicons name="flag" size={26} color={V2.white} />
-          <Text style={styles.createText}>CREATE TRACK</Text>
+          <Ionicons name="flag" size={26} color={theme.onAccent} />
+          <Text style={[styles.createText, { color: theme.onAccent }]}>CREATE TRACK</Text>
         </TouchableOpacity>
         {tracks.length === 0 ? (
           <Text style={styles.emptySub}>Set a start, ride any line, set a finish. Then race your best times on it.</Text>

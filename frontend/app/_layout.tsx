@@ -15,7 +15,7 @@ import {
   refreshSharedLocationIfEnabled,
   TrialInfo,
 } from '@/lib/appSupport';
-import { AccessibilityModeProvider } from '@/lib/accessibilityMode';
+import { AccessibilityModeProvider, ColorSchemeToast } from '@/lib/accessibilityMode';
 import {
   ensureRiderAlertChannel,
   installNotificationHandler,
@@ -249,6 +249,7 @@ export default function RootLayout() {
                 <Stack.Screen name="payment-cancel" />
                 <Stack.Screen name="rider-alert" options={{ presentation: 'modal' }} />
               </Stack>
+              <ColorSchemeToast />
             </View>
           </View>
         </AppCanvasProvider>

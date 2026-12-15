@@ -90,7 +90,7 @@ import {
   updateRecentScan,
   type RecentScan,
 } from '@/lib/recentScans';
-import { V2, MIN_TAP } from '@/lib/v2Theme';
+import { V2, MIN_TAP , useV2Theme } from '@/lib/v2Theme';
 
 const POCKET_KEEP_AWAKE_TAG = 'wreckless-pocket-mode';
 const POCKET_CUE_REPEAT_MS = 3000;
@@ -101,6 +101,7 @@ const MeasureScreen = lazy(() =>
 );
 
 export default function Index() {
+  const accentTheme = useV2Theme();
   const { width: windowWidth, height: windowHeight } = useAppCanvasDimensions();
   const isCompactPhone = Math.min(windowWidth, windowHeight) <= 430;
   const isWideLayout = windowWidth >= 400 && windowWidth > windowHeight;
@@ -2358,8 +2359,8 @@ export default function Index() {
               keyboardType="decimal-pad"
               style={v2Styles.sheetInput}
             />
-            <TouchableOpacity accessibilityRole="button" onPress={() => void saveRiderEdit()} style={v2Styles.sheetPrimary}>
-              <Text style={v2Styles.sheetPrimaryText}>RECALCULATE</Text>
+            <TouchableOpacity accessibilityRole="button" onPress={() => void saveRiderEdit()} style={[v2Styles.sheetPrimary, { backgroundColor: accentTheme.accent }]}>
+              <Text style={[v2Styles.sheetPrimaryText, { color: accentTheme.onAccent }]}>RECALCULATE</Text>
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"

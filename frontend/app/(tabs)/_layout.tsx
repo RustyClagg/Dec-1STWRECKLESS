@@ -13,7 +13,7 @@ import BeginnerGuide from '@/components/BeginnerGuide';
 import V2Header from '@/components/v2/V2Header';
 import { SOSProvider } from '@/lib/SOSContext';
 import { TabChromeContext } from '@/lib/TabChromeContext';
-import { MIN_TAP, V2 } from '@/lib/v2Theme';
+import { MIN_TAP, V2 , useV2Theme } from '@/lib/v2Theme';
 
 // v2: the guide was rebuilt around the Ride flow, so everyone sees the new one once.
 const TUTORIAL_STORAGE_KEY = 'wreckless_beginner_guide_seen_v2';
@@ -75,6 +75,7 @@ function CustomTabBar({
   const viewport = useWindowDimensions();
   const isCompactViewport = Math.min(viewport.width, viewport.height) <= 430;
   const currentRoute = state.routes[state.index]?.name;
+  const theme = useV2Theme();
 
   return (
     <View
@@ -108,13 +109,13 @@ function CustomTabBar({
             <Ionicons
               name={routeIconMap[route.name] ?? 'ellipse'}
               size={26}
-              color={isFocused ? V2.red : V2.dim}
+              color={isFocused ? theme.accentInk : V2.dim}
             />
             <Text
               style={[
                 styles.tabLabel,
                 isCompactViewport && styles.compactTabLabel,
-                { color: isFocused ? V2.red : V2.muted },
+                { color: isFocused ? theme.accentInk : V2.muted },
               ]}
             >
               {routeLabelMap[route.name] ?? route.name}

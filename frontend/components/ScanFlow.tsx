@@ -7,7 +7,7 @@ import * as Location from 'expo-location';
 import { AccessibilityText as Text, AccessibilityTextInput as TextInput } from '@/lib/accessibilityMode';
 import type { JumpCalculationInput } from '@/lib/appSupport';
 import type { PointSource, ScanSources } from '@/lib/scanConfidence';
-import { MIN_TAP, MONO, RADIUS, V2 } from '@/lib/v2Theme';
+import { MIN_TAP, MONO, RADIUS, V2 , useV2Theme } from '@/lib/v2Theme';
 import V2Header from './v2/V2Header';
 
 /**
@@ -69,6 +69,7 @@ type StepperProps = {
 };
 
 function Stepper({ label, value, unit, step, min, max, start, decimals = 0, onChange, testID }: StepperProps) {
+  const theme = useV2Theme();
   const [text, setText] = useState(value === null ? '' : value.toFixed(decimals));
   const [shownValue, setShownValue] = useState(value);
   if (shownValue !== value) {
@@ -116,7 +117,7 @@ function Stepper({ label, value, unit, step, min, max, start, decimals = 0, onCh
         step={step}
         value={value ?? start}
         onValueChange={(next: number) => onChange(clamp(next))}
-        minimumTrackTintColor={V2.red}
+        minimumTrackTintColor={theme.accent}
         maximumTrackTintColor={V2.line}
         thumbTintColor={V2.white}
         style={styles.slider}
@@ -135,6 +136,7 @@ export default function ScanFlow({
   onComplete,
   onUsePhotoMeasure,
 }: ScanFlowProps) {
+  const theme = useV2Theme();
   const d = metric ? 'm' : 'ft';
   const w = metric ? 'kg' : 'lb';
   const toUnit = (feet: number) => (metric ? Math.round(feet * 0.3048 * 10) / 10 : feet);
@@ -299,7 +301,7 @@ export default function ScanFlow({
                 }}
                 style={styles.dotItem}
               >
-                <View style={[styles.dot, done && styles.dotDone, current && !done && styles.dotCurrent]}>
+                <View style={[styles.dot, done && styles.dotDone, current && !done && [styles.dotCurrent, { borderColor: theme.accentInk }]]}>
                   {done ? <Ionicons name="checkmark" size={18} color={V2.black} /> : null}
                 </View>
                 <Text style={[styles.dotLabel, (done || current) && styles.dotLabelOn]}>{item.label}</Text>
@@ -478,13 +480,13 @@ export default function ScanFlow({
           accessibilityLabel={step === 2 ? 'Get target speed' : 'Next step'}
           onPress={next}
           disabled={isCalculating}
-          style={styles.nextButton}
+          style={[styles.nextButton, { backgroundColor: theme.accent }]}
           testID="scan-next"
         >
           {isCalculating ? (
-            <ActivityIndicator color={V2.white} />
+            <ActivityIndicator color={theme.onAccent} />
           ) : (
-            <Text style={styles.nextText}>{step === 2 ? 'GET TARGET SPEED' : 'NEXT'}</Text>
+            <Text style={[styles.nextText, { color: theme.onAccent }]}>{step === 2 ? 'GET TARGET SPEED' : 'NEXT'}</Text>
           )}
         </TouchableOpacity>
       </View>

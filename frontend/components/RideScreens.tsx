@@ -10,7 +10,7 @@ import { loadGoldenRulesProgress, pickRuleOfTheRide } from '@/lib/goldenRulesPro
 import { speedWindow, timeAgo, useRecentScans, type RecentScan } from '@/lib/recentScans';
 import type { ScanConfidence } from '@/lib/scanConfidence';
 import { formatAccuracy, type GpsState } from '@/lib/useGpsStatus';
-import { MIN_TAP, MONO, RADIUS, V2 } from '@/lib/v2Theme';
+import { MIN_TAP, MONO, RADIUS, V2 , useV2Theme } from '@/lib/v2Theme';
 import V2Header, { SOSPill } from './v2/V2Header';
 
 export const SAFETY_LINE = 'Start slow and build up. This is a ballpark only — every jump, bike and surface is different.';
@@ -52,6 +52,7 @@ function Chip({
 }
 
 function RuleOfTheRideCard() {
+  const theme = useV2Theme();
   const router = useRouter();
   const [ruleId, setRuleId] = useState<GoldenRuleId | null>(null);
   useEffect(() => {
@@ -72,7 +73,7 @@ function RuleOfTheRideCard() {
       onPress={() => router.navigate('/ride-better')}
       style={styles.ruleCard}
     >
-      <Text style={styles.ruleKicker}>
+      <Text style={[styles.ruleKicker, { color: theme.accentInk }]}>
         RULE OF THE RIDE{'  '}
         {getGoldenRuleNumber(ruleId)}/{GOLDEN_RULES.length}
       </Text>
@@ -133,6 +134,7 @@ export function RideHome({
   onEnableGps,
   metric,
 }: RideHomeProps) {
+  const theme = useV2Theme();
   const { scans } = useRecentScans();
   const gpsChip =
     gpsState === 'locked' && gpsAccuracyM !== null
@@ -165,19 +167,19 @@ export function RideHome({
         </View>
 
         <View style={styles.scanWrap}>
-          <View style={styles.scanRingOuter} />
-          <View style={styles.scanRingInner} />
+          <View style={[styles.scanRingOuter, { borderColor: theme.accentRingSoft }]} />
+          <View style={[styles.scanRingInner, { borderColor: theme.accentRing }]} />
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Scan jump"
             accessibilityHint="Three steps: takeoff, lip, landing. Then you get a target speed."
             onPress={onScan}
-            style={styles.scanButton}
+            style={[styles.scanButton, { backgroundColor: theme.accent, shadowColor: theme.accent }]}
             testID="scan-jump-button"
           >
-            <Text style={styles.scanText}>SCAN</Text>
-            <Text style={styles.scanText}>JUMP</Text>
-            <Text style={styles.scanSub}>takeoff · lip · landing</Text>
+            <Text style={[styles.scanText, { color: theme.onAccent }]}>SCAN</Text>
+            <Text style={[styles.scanText, { color: theme.onAccent }]}>JUMP</Text>
+            <Text style={[styles.scanSub, { color: theme.onAccent }]}>takeoff · lip · landing</Text>
           </TouchableOpacity>
         </View>
 
@@ -287,6 +289,7 @@ export function RideResult({
   onRescan,
   onBack,
 }: RideResultProps) {
+  const theme = useV2Theme();
   const { low, high, unit } = speedWindow(result);
   const locked = confidence.level === 'high';
   const targetText = low === high ? `${low}` : `${low}–${high}`;
@@ -341,7 +344,7 @@ export function RideResult({
             <Text style={styles.riderSub}>{riderSub}</Text>
           </View>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Edit rider and bike" onPress={onEditRider} style={styles.editButton}>
-            <Text style={styles.editText}>Edit</Text>
+            <Text style={[styles.editText, { color: theme.accentInk }]}>Edit</Text>
           </TouchableOpacity>
         </View>
 
@@ -351,17 +354,17 @@ export function RideResult({
           accessibilityState={{ disabled: !locked || isStartingPocket }}
           onPress={onStartPocket}
           disabled={!locked || isStartingPocket}
-          style={[styles.pocketButton, !locked && styles.pocketButtonLocked]}
+          style={[styles.pocketButton, { backgroundColor: theme.accent }, !locked && styles.pocketButtonLocked]}
           testID="start-pocket-mode"
         >
           {isStartingPocket ? (
-            <ActivityIndicator color={V2.white} size="large" />
+            <ActivityIndicator color={theme.onAccent} size="large" />
           ) : locked ? (
             <>
-              <Text style={styles.pocketTitle} numberOfLines={1} adjustsFontSizeToFit>
+              <Text style={[styles.pocketTitle, { color: theme.onAccent }]} numberOfLines={1} adjustsFontSizeToFit>
                 START POCKET MODE
               </Text>
-              <Text style={styles.pocketSub}>Phone in pocket · voice + vibration cues</Text>
+              <Text style={[styles.pocketSub, { color: theme.onAccent }]}>Phone in pocket · voice + vibration cues</Text>
             </>
           ) : (
             <>

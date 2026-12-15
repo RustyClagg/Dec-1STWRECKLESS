@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { useColorScheme } from '@/lib/accessibilityMode';
 
 /**
  * Wreck-Less v2 design tokens ("senior-dev" redesign).
@@ -54,3 +55,23 @@ export const TYPE = {
   sub: { fontSize: 15, fontWeight: '500' as const, color: V2.muted },
   kicker: { fontSize: 13, fontWeight: '900' as const, color: V2.dim, letterSpacing: 1.2 },
 };
+
+/**
+ * Theme-context driven accent. Use for primary buttons, the active tab, progress
+ * and small accent text. `V2.red`, `V2.hold`, `V2.faster`, `V2.slower`, `V2.alert`
+ * and the crash colors are safety colors and must NOT be swapped for the accent.
+ */
+export function useV2Theme() {
+  const scheme = useColorScheme();
+  return {
+    ...V2,
+    accent: scheme.accent,
+    onAccent: scheme.onAccent,
+    accentInk: scheme.accentInk,
+    accentRing: scheme.accentRing,
+    accentRingSoft: scheme.accentRingSoft,
+    schemeId: scheme.id,
+    schemeName: scheme.name,
+    highContrast: scheme.highContrast,
+  };
+}

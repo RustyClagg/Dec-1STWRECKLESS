@@ -3,7 +3,7 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AccessibilityText as Text } from '@/lib/accessibilityMode';
 import { useSOS } from '@/lib/SOSContext';
-import { MIN_TAP, V2 } from '@/lib/v2Theme';
+import { MIN_TAP, V2, useV2Theme } from '@/lib/v2Theme';
 
 /** The red SOS pill. Lives top-right on every screen. */
 export function SOSPill({ outlined = false }: { outlined?: boolean }) {
@@ -23,9 +23,10 @@ export function SOSPill({ outlined = false }: { outlined?: boolean }) {
 }
 
 export function Wordmark() {
+  const theme = useV2Theme();
   return (
     <Text style={styles.wordmark} accessibilityRole="header" accessibilityLabel="Wreck-Less">
-      WRECK<Text style={styles.wordmarkRed}>-LESS</Text>
+      WRECK<Text style={[styles.wordmarkRed, { color: theme.accentInk }]}>-LESS</Text>
     </Text>
   );
 }

@@ -4,7 +4,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { AccessibilityModeButton, AccessibilityText as Text } from '@/lib/accessibilityMode';
+import {
+  AccessibilityModeButton,
+  AccessibilityText as Text,
+  ColorSchemePicker,
+  useColorScheme,
+} from '@/lib/accessibilityMode';
 import { useBeginnerGuide } from '@/lib/BeginnerGuideContext';
 import { ageFromDateOfBirth, getMedicalId, hasMedicalInfo, type MedicalId } from '@/lib/medicalId';
 import { useSOS } from '@/lib/SOSContext';
@@ -26,6 +31,7 @@ export default function MeScreen() {
   const router = useRouter();
   const { startBeginnerGuide } = useBeginnerGuide();
   const { openSOS } = useSOS();
+  const scheme = useColorScheme();
   const [medicalId, setMedicalId] = useState<MedicalId | null>(null);
 
   useFocusEffect(
@@ -91,6 +97,18 @@ export default function MeScreen() {
           )}
         </TouchableOpacity>
 
+        <View style={styles.schemeCard} testID="me-color-scheme">
+          <View style={styles.schemeHead}>
+            <Ionicons name="color-palette" size={22} color={scheme.accentInk} />
+            <Text style={styles.schemeKicker}>COLOR SCHEME</Text>
+            <Text style={[styles.schemeName, { color: scheme.accentInk }]} numberOfLines={1}>
+              {scheme.name}
+            </Text>
+          </View>
+          <ColorSchemePicker />
+          <Text style={styles.rowSub}>SOS, crash and Pocket Mode colors never change.</Text>
+        </View>
+
         {ROWS.map((row) => (
           <TouchableOpacity
             key={row.href}
@@ -138,6 +156,10 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: V2.bg },
   body: { paddingHorizontal: 18, paddingBottom: 28, gap: 12 },
   hero: { color: V2.white, fontSize: 40, fontWeight: '900', marginBottom: 4 },
+  schemeCard: { borderRadius: RADIUS.card, backgroundColor: V2.surface, padding: 16, gap: 12 },
+  schemeHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  schemeKicker: { color: V2.dim, fontSize: 13, fontWeight: '900', letterSpacing: 1.2 },
+  schemeName: { marginLeft: 'auto', fontSize: 16, fontWeight: '900', flexShrink: 1 },
   medical: { borderRadius: RADIUS.card, backgroundColor: '#5A0A0A', padding: 18, gap: 4, borderWidth: 2, borderColor: V2.red },
   medicalEmpty: { backgroundColor: V2.surface },
   medicalHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
