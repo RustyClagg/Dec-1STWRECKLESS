@@ -9,6 +9,9 @@ import { requestOpenScan, useRecentScans } from '@/lib/recentScans';
 import { MIN_TAP, RADIUS, V2 } from '@/lib/v2Theme';
 import V2Header from '@/components/v2/V2Header';
 import { RecentJumpRow } from '@/components/RideScreens';
+import TrackRow from '@/components/tracks/TrackRow';
+import { requestTrackView, useTracks } from '@/lib/tracks';
+import { getPreferredUnitSystem } from '@/lib/preferences';
 
 /** Jumps tab: every scan on this device, plus the saved-spots log and explore map. */
 export default function JumpsScreen() {
@@ -16,6 +19,15 @@ export default function JumpsScreen() {
   const navigation = useNavigation();
   const { scans } = useRecentScans();
   const goRide = () => navigation.navigate('index' as never);
+  const { tracks } = useTracks();
+  const [metric, setMetric] = React.useState(false);
+  React.useEffect(() => {
+    void getPreferredUnitSystem().then((unit) => setMetric(unit === 'metric')).catch(() => {});
+  }, []);
+  const openTracks = (request: Parameters<typeof requestTrackView>[0]) => {
+    requestTrackView(request);
+    router.navigate('/tracks');
+  };
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
@@ -42,6 +54,28 @@ export default function JumpsScreen() {
             />
           ))
         )}
+
+        <Text style={styles.section}>TRACKS</Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Create track"
+          onPress={() => openTracks({ kind: 'create' })}
+          style={styles.createBtn}
+          testID="jumps-create-track"
+        >
+          <Ionicons name="flag" size={26} color={V2.white} />
+          <Text style={styles.createText}>CREATE TRACK</Text>
+        </TouchableOpacity>
+        {tracks.length === 0 ? (
+          <Text style={styles.emptySub}>Set a start, ride any line, set a finish. Then race your best times on it.</Text>
+        ) : (
+          tracks.slice(0, 3).map((track) => (
+            <TrackRow key={track.id} track={track} metric={metric} onPress={() => openTracks({ kind: 'detail', id: track.id })} />
+          ))
+        )}
+        {tracks.length > 3 ? (
+          <Row icon="flag-outline" title="All tracks" sub={`${tracks.length} tracks on this phone`} onPress={() => openTracks({ kind: 'list' })} />
+        ) : null}
 
         <Text style={styles.section}>MORE</Text>
         <Row icon="bookmark" title="Saved spots" sub="Jump log with location and sharing" onPress={() => router.navigate('/saved')} />
@@ -91,6 +125,16 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { color: V2.white, fontSize: 19, fontWeight: '900' },
   emptySub: { color: V2.muted, fontSize: 15, fontWeight: '500' },
+  createBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    minHeight: MIN_TAP + 8,
+    borderRadius: RADIUS.button,
+    backgroundColor: V2.red,
+  },
+  createText: { color: V2.white, fontSize: 22, fontWeight: '900', letterSpacing: 0.5 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

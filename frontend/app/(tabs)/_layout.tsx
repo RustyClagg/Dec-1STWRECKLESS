@@ -20,7 +20,7 @@ const TUTORIAL_STORAGE_KEY = 'wreckless_beginner_guide_seen_v2';
 
 /** Tabs shown in the bar, in order. Everything else is reached from Jumps or Me. */
 const VISIBLE_TABS = ['index', 'jumps', 'me'] as const;
-const JUMPS_ROUTES = new Set(['jumps', 'saved', 'map']);
+const JUMPS_ROUTES = new Set(['jumps', 'saved', 'map', 'tracks']);
 const ME_ROUTES = new Set(['me', 'more', 'profile', 'ride-better', 'settings', 'medical-id']);
 
 /** Secondary screens get a v2 top bar (back + title + SOS) drawn by this layout. */
@@ -273,6 +273,12 @@ export default function TabLayout() {
             name="jumps"
             options={{
               title: 'Jumps',
+            }}
+          />
+          <Tabs.Screen
+            name="tracks"
+            options={{
+              title: 'Tracks',
             }}
           />
           <Tabs.Screen
