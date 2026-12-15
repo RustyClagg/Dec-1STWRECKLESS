@@ -10,6 +10,8 @@ import { AccessibilityText as Text, AccessibilityTextInput as TextInput } from '
 import V2Header from '@/components/v2/V2Header';
 import TrackTrace from '@/components/tracks/TrackTrace';
 import TrackRow from '@/components/tracks/TrackRow';
+import OfflineMapCard from '@/components/tracks/OfflineMapCard';
+import { deleteArea, trackAreaId } from '@/lib/offlineMap';
 import { useHideTabBar } from '@/lib/TabChromeContext';
 import { getPreferredUnitSystem } from '@/lib/preferences';
 import {
@@ -389,6 +391,7 @@ function CreateTrack({
           testID="set-start"
         />
       )}
+      <OfflineMapCard target={{ kind: 'area', center: fix ? { lat: fix.lat, lng: fix.lng } : null }} metric={metric} />
       <Text style={styles.fine}>Keep the screen on while recording. Everything stays on this phone.</Text>
     </ScrollView>
   );
@@ -425,6 +428,7 @@ function TrackDetail({
         <Stat label="CREATED" value={formatDate(track.createdAt)} />
       </View>
       <BigButton icon="stopwatch" label="RIDE THIS TRACK" onPress={onRide} kind="go" testID="ride-track" />
+      <OfflineMapCard target={{ kind: 'track', trackId: track.id, name: track.name, path: track.path }} metric={metric} />
 
       <Text style={styles.section}>BEST TIMES · TOP {TOP_SLOTS}</Text>
       {slots.map((time, index) => (
@@ -472,7 +476,9 @@ function TrackDetail({
             setConfirmDelete(true);
             return;
           }
-          void deleteTrack(track.id).then(onDeleted);
+          void deleteTrack(track.id)
+            .then(() => deleteArea(trackAreaId(track.id)))
+            .then(onDeleted);
         }}
         testID="delete-track"
       />

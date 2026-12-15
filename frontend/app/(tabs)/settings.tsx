@@ -19,6 +19,7 @@ import {
   AccessibilityText as Text,
 } from '@/lib/accessibilityMode';
 import RiderAlertsSetting from '@/components/RiderAlertsSetting';
+import OfflineMapsSetting from '@/components/OfflineMapsSetting';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -128,6 +129,11 @@ export default function SettingsScreen() {
         <Text style={styles.sectionEyebrow}>RIDER SAFETY</Text>
         <View style={styles.card}>
           <RiderAlertsSetting />
+        </View>
+
+        <Text style={styles.sectionEyebrow}>STORAGE</Text>
+        <View style={styles.card}>
+          <OfflineMapsSetting />
         </View>
 
         <Text style={styles.sectionEyebrow}>YOUR RIDING</Text>

@@ -17,7 +17,8 @@ export const setSimulateDefault = (value: boolean) => {
   simulateDefault = value && CAN_SIMULATE;
 };
 
-const SIM_ORIGIN = { lat: 35.7, lng: -118.45 };
+// Wofford Heights, CA (Kern River Valley), inside USGS imagery coverage.
+const SIM_ORIGIN = { lat: 35.7166, lng: -118.4521 };
 const SIM_SPEED_MPS = 12;
 const SIM_TICK_MS = 500;
 
