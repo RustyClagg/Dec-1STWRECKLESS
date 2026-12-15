@@ -71,11 +71,26 @@ import {
   refreshSharedLocationIfEnabled,
   setLastNearbyAlertSentAt,
   updateEmergencySettings,
+  saveRiderWeight,
 } from '@/lib/appSupport';
-import type { RiderAlertSeverity } from '@/lib/appSupport';
-import CrashSheet, { RiderAlertOutcome } from '@/components/CrashSheet';
 import NeedHelpButton from '@/components/NeedHelpButton';
 import { PocketMode, RideHome, RideResult, SOSButton } from '@/components/RideScreens';
+import ScanFlow, { type ScanComplete } from '@/components/ScanFlow';
+import { useSOS } from '@/lib/SOSContext';
+import { useHideTabBar, useRideReselect } from '@/lib/TabChromeContext';
+import { useGpsStatus } from '@/lib/useGpsStatus';
+import { useImpactDetector } from '@/lib/useImpactDetector';
+import { cueFeedback, type PocketCue } from '@/lib/cueFeedback';
+import { assessScan, type ScanSources } from '@/lib/scanConfidence';
+import {
+  addRecentScan,
+  getRecentScan,
+  nameForJump,
+  useOpenScanRequests,
+  updateRecentScan,
+  type RecentScan,
+} from '@/lib/recentScans';
+import { V2, MIN_TAP } from '@/lib/v2Theme';
 
 const POCKET_KEEP_AWAKE_TAG = 'wreckless-pocket-mode';
 const POCKET_CUE_REPEAT_MS = 3000;
@@ -91,9 +106,14 @@ export default function Index() {
   const isWideLayout = windowWidth >= 400 && windowWidth > windowHeight;
   const { startBeginnerGuide } = useBeginnerGuide();
   const router = useRouter();
-  // Ride flow: opening screen -> scan wizard -> ballpark result / pocket mode
-  const [screen, setScreen] = useState<'ride' | 'scan' | 'result'>('ride');
-  const [showCrashSheet, setShowCrashSheet] = useState(false);
+  const { openSOS } = useSOS();
+  // Ride flow: home -> 3-step scan (or the older wizard/photo tool) -> result / pocket mode
+  const [screen, setScreen] = useState<'ride' | 'scan' | 'legacy' | 'result'>('ride');
+  const [isFocused, setIsFocused] = useState(true);
+  const [currentScan, setCurrentScan] = useState<RecentScan | null>(null);
+  const [showRiderEdit, setShowRiderEdit] = useState(false);
+  const [riderEditBike, setRiderEditBike] = useState('');
+  const [riderEditRider, setRiderEditRider] = useState('');
   const [isStartingPocket, setIsStartingPocket] = useState(false);
   // Input states
   const [rampHeight, setRampHeight] = useState('23');
@@ -153,6 +173,13 @@ export default function Index() {
         }
       : null;
   }, [result, useMetric]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, [])
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -312,6 +339,7 @@ export default function Index() {
     }
 
     lastPacingAnnouncementRef.current = { status, timestamp: now };
+    cueFeedback(status as PocketCue);
     const spoken = status === 'HOLD IT' ? 'Hold it' : status === 'FASTER' ? 'Faster' : 'Slower';
     void Speech.stop()
       .then(() => Speech.speak(spoken, { language: 'en-US', rate: 1.05 }))
@@ -534,6 +562,23 @@ export default function Index() {
         unit_system: useMetric ? 'metric' : 'imperial',
       };
 
+      const data = await computeResult(inputData);
+      // Older wizard / photo tool: a photo-measured or sensor value counts as captured.
+      const sources: ScanSources = {
+        takeoff: measurements?.rampAngle != null ? 'sensor' : 'manual',
+        lip: values.rampHeight.trim() ? 'manual' : 'missing',
+        landing: 'manual',
+      };
+      await showScanResult(data, sources, null);
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to calculate. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  /** Backend when reachable, otherwise the on-device math; then bike adjustments. */
+  const computeResult = async (inputData: JumpCalculationInput): Promise<CalculationResult> => {
       let data: CalculationResult;
 
       if (isBackendConfigured) {
@@ -560,19 +605,117 @@ export default function Index() {
       }
 
       const calculationMotorcycle = await getSelectedMotorcycle();
-      data = applyMotorcycleAdjustmentsToResult(data, calculationMotorcycle);
+      return applyMotorcycleAdjustmentsToResult(data, calculationMotorcycle);
+  };
 
-      setResult(data);
-      setScreen('result');
-      // Start animation
-      setAnimationProgress(0);
-      setIsAnimating(true);
-    } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to calculate. Please try again.');
+  /** Scores the scan, stores it in Recent, and opens the result screen. */
+  const showScanResult = async (data: CalculationResult, sources: ScanSources, gpsAccuracyM: number | null) => {
+    const confidence = assessScan(data.input_data, sources, gpsAccuracyM);
+    const scan = await addRecentScan({ name: nameForJump(data), result: data, sources, confidence, gpsAccuracyM });
+    setCurrentScan(scan);
+    setResult(data);
+    setScreen('result');
+    setAnimationProgress(0);
+    setIsAnimating(true);
+  };
+
+  /** New 3-step scan finished. */
+  const runScan = async (scan: ScanComplete) => {
+    setIsLoading(true);
+    stopPacing();
+    try {
+      const data = await computeResult(scan.input);
+      // Remember a body weight typed during the scan.
+      const enteredRider = scan.input.rider_weight;
+      if (!(Number.parseFloat(riderWeight) > 0) && enteredRider > 0) {
+        setRiderWeight(String(enteredRider));
+        void saveRiderWeight(useMetric ? enteredRider * 2.20462 : enteredRider).catch(() => {});
+      }
+      if (!(Number.parseFloat(bikeWeight) > 0)) {
+        setBikeWeight(String(scan.input.bike_weight));
+      }
+      await showScanResult(data, scan.sources, scan.gpsAccuracyM);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to calculate. Please try again.';
+      setPacingStatus(message);
+      Alert.alert('Error', message);
     } finally {
       setIsLoading(false);
     }
   };
+
+  /** Rider/bike edit on the result screen: recalculates the same jump. */
+  const openRiderEdit = () => {
+    if (!result) return;
+    setRiderEditBike(String(Math.round(result.input_data.bike_weight)));
+    setRiderEditRider(String(Math.round(result.input_data.rider_weight)));
+    setShowRiderEdit(true);
+  };
+
+  const saveRiderEdit = async () => {
+    if (!result) return;
+    const bike = Number.parseFloat(riderEditBike);
+    const rider = Number.parseFloat(riderEditRider);
+    if (!(bike > 0) || !(rider > 0)) return;
+    setShowRiderEdit(false);
+    stopPacing();
+    try {
+      const data = await computeResult({ ...result.input_data, bike_weight: bike, rider_weight: rider });
+      setResult(data);
+      if (currentScan) {
+        const confidence = assessScan(data.input_data, currentScan.sources, currentScan.gpsAccuracyM);
+        const next = { ...currentScan, result: data, confidence };
+        setCurrentScan(next);
+        void updateRecentScan(currentScan.id, { result: data, confidence });
+      }
+      const metricResult = data.input_data.unit_system === 'metric';
+      setRiderWeight(String(rider));
+      setBikeWeight(String(bike));
+      void saveRiderWeight(metricResult ? rider * 2.20462 : rider).catch(() => {});
+    } catch (error: unknown) {
+      setPacingStatus(error instanceof Error ? error.message : 'Could not recalculate.');
+    }
+  };
+
+  const openRecentScan = useCallback((scan: RecentScan) => {
+    setCurrentScan(scan);
+    setResult(scan.result);
+    setUseMetric(scan.result.input_data.unit_system === 'metric');
+    setScreen('result');
+  }, []);
+
+  // Jumps tab asks the Ride screen to open one of its scans.
+  const openScanById = useCallback(
+    (id: string) => {
+      void getRecentScan(id).then((scan) => {
+        if (scan) openRecentScan(scan);
+      });
+    },
+    [openRecentScan]
+  );
+  useOpenScanRequests(openScanById);
+
+  const gps = useGpsStatus(isFocused && screen === 'ride');
+
+  // Crash detection only while Pocket Mode runs (phone app; untested thresholds).
+  const handleImpact = useCallback(
+    (peakG: number) => {
+      stopPacing();
+      openSOS({ reason: 'impact', detail: `${Math.round(peakG)} g hit · then no movement` });
+    },
+    [stopPacing, openSOS]
+  );
+  useImpactDetector(isPacingActive, handleImpact);
+
+  useHideTabBar(isPacingActive && screen === 'result');
+
+  // Tapping Ride again goes back to the Ride home (never while Pocket Mode runs).
+  const goHomeOnReselect = useCallback(() => {
+    if (pacingRequestedRef.current) return;
+    measureScreenRef.current?.stopAngleMeasurement();
+    setScreen('ride');
+  }, []);
+  useRideReselect(goHomeOnReselect);
 
   const clearForm = () => {
     stopPacing();
@@ -888,70 +1031,6 @@ export default function Index() {
     }
   };
 
-  /**
-   * Nearby-riders alert from the Crash screen. Pressing a severity button is
-   * the rider's consent, so location sharing is switched on if it was off.
-   * Returns an outcome for the Crash screen to show inline (Alert.alert does
-   * nothing on web).
-   */
-  const sendCrashRiderAlert = async (severity: RiderAlertSeverity): Promise<RiderAlertOutcome> => {
-    const lastSentAt = await getLastNearbyAlertSentAt();
-    const remainingCooldownMs = getRemainingAlertCooldownMs(lastSentAt);
-    if (remainingCooldownMs > 0) {
-      return {
-        ok: false,
-        title: 'Alert already sent',
-        message: `You can send another rider alert in ${Math.ceil(remainingCooldownMs / 1000)} seconds. Call 911 if you need help now.`,
-      };
-    }
-
-    setIsSendingAlert(true);
-    try {
-      const emergencyDeviceId = await getEmergencyDeviceId();
-      const location = currentLocation ?? (await loadCurrentLocation());
-      if (!location) {
-        return {
-          ok: false,
-          title: 'Location needed',
-          message: 'Allow location access so the app can find riders within 5 miles. Call 911 if you need help now.',
-        };
-      }
-
-      // Always store where the rider is right now: the server only accepts an alert sent
-      // from near the rider's own stored location, which may be hours old.
-      await updateEmergencySettings(emergencyDeviceId, { location_sharing_enabled: true, location });
-
-      if (!isBackendConfigured) {
-        await setLastNearbyAlertSentAt(Date.now());
-        return {
-          ok: false,
-          title: 'Could not reach riders',
-          message: 'Nearby riders could not be notified because the backend is not configured. Call 911 directly for real emergencies.',
-        };
-      }
-
-      const response = await sendNearbyRidersAlert(emergencyDeviceId, location, severity);
-      await setLastNearbyAlertSentAt(Date.now());
-      // Title and status come from the real number of riders the alert reached.
-      return describeNearbyAlertResult(response);
-    } catch (error: unknown) {
-      console.error('Could not send nearby riders alert:', error);
-      const reason =
-        error instanceof BackendConnectionError
-          ? 'No connection to the alert server.'
-          : error instanceof BackendHttpError
-            ? `The alert server answered with an error (${error.status}).`
-            : 'Something went wrong sending the alert.';
-      return {
-        ok: false,
-        title: 'Alert failed',
-        message: `${reason} Call 911 directly if you need help.`,
-      };
-    } finally {
-      setIsSendingAlert(false);
-    }
-  };
-
   const goToRide = () => {
     measureScreenRef.current?.stopAngleMeasurement();
     setScreen('ride');
@@ -959,8 +1038,6 @@ export default function Index() {
 
   const startScan = () => {
     stopPacing();
-    setInputMethod('measure');
-    setInputStep(0);
     setScreen('scan');
   };
 
@@ -1833,9 +1910,9 @@ export default function Index() {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, screen !== 'legacy' && { backgroundColor: isPacingActive && screen === 'result' ? V2.black : V2.bg }]}>
       <StatusBar style="light" />
-      <View pointerEvents="none" style={styles.logoWatermarkContainer}>
+      <View pointerEvents="none" style={[styles.logoWatermarkContainer, screen !== 'legacy' && { display: 'none' }]}>
         <Image
           source={require('../../assets/images/wreckless-racing-logo.jpeg')}
           style={[
@@ -1849,25 +1926,36 @@ export default function Index() {
       {screen === 'ride' || (screen === 'result' && !result) ? (
         <RideHome
           onScan={startScan}
-          onSOS={() => setShowCrashSheet(true)}
+          onOpenScan={openRecentScan}
           onHelp={startBeginnerGuide}
           onEnterManually={() => {
             stopPacing();
             setInputMethod('manual');
             setInputStep(0);
-            setScreen('scan');
+            setScreen('legacy');
           }}
-          lastResult={
-            result
-              ? {
-                  speed: useMetric ? result.required_speed_kph : result.required_speed_mph,
-                  unit: speedUnit,
-                }
-              : null
-          }
-          onOpenLastResult={() => setScreen('result')}
+          gpsState={gps.state}
+          gpsAccuracyM={gps.accuracyM}
+          onEnableGps={() => void gps.enable()}
+          metric={useMetric}
         />
       ) : null}
+      {screen === 'scan' && (
+        <ScanFlow
+          metric={useMetric}
+          bikeWeight={bikeWeight}
+          riderWeight={riderWeight}
+          previewNext={PREVIEW_NEXT}
+          isCalculating={isLoading}
+          onCancel={goToRide}
+          onComplete={(scan) => void runScan(scan)}
+          onUsePhotoMeasure={() => {
+            setInputMethod('measure');
+            setInputStep(0);
+            setScreen('legacy');
+          }}
+        />
+      )}
       {screen === 'result' && result ? (
         isPacingActive ? (
           <PocketMode
@@ -1877,17 +1965,22 @@ export default function Index() {
             recommendedSpeed={useMetric ? result.safety_speed_kph : result.safety_speed_mph}
             unit={speedUnit}
             onStop={stopPacing}
-            onSOS={() => setShowCrashSheet(true)}
           />
         ) : (
           <RideResult
-            requiredSpeed={useMetric ? result.required_speed_kph : result.required_speed_mph}
-            recommendedSpeed={useMetric ? result.safety_speed_kph : result.safety_speed_mph}
-            unit={speedUnit}
-            warnings={result.warnings}
+            name={currentScan?.name ?? nameForJump(result)}
+            scannedAt={currentScan?.createdAt ?? (Date.parse(result.timestamp) || 0)}
+            result={result}
+            confidence={
+              currentScan?.confidence ??
+              assessScan(result.input_data, { takeoff: 'manual', lip: 'manual', landing: 'manual' }, null)
+            }
+            riderLine={selectedMotorcycle ? `${selectedMotorcycle.brand} ${selectedMotorcycle.model}` : 'Your bike'}
+            riderSub={`${Math.round(result.input_data.rider_weight)} ${resultWeightUnit} rider · ${Math.round(result.input_data.bike_weight)} ${resultWeightUnit} bike`}
             isStartingPocket={isStartingPocket}
             pocketStatus={pacingStatus}
             onStartPocket={() => void startPacing()}
+            onEditRider={openRiderEdit}
             onDetails={() => {
               setAnimationProgress(0);
               setIsAnimating(true);
@@ -1899,11 +1992,10 @@ export default function Index() {
               stopPacing();
               setScreen('ride');
             }}
-            onSOS={() => setShowCrashSheet(true)}
           />
         )
       ) : null}
-      {screen === 'scan' && (
+      {screen === 'legacy' && (
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
@@ -1929,7 +2021,7 @@ export default function Index() {
           <View style={styles.headerActions}>
             <AccessibilityModeButton />
             <NeedHelpButton onPress={startBeginnerGuide} />
-            <SOSButton onPress={() => setShowCrashSheet(true)} />
+            <SOSButton />
           </View>
         </View>
         <View
@@ -2241,14 +2333,50 @@ export default function Index() {
 
       {detailsModal}
 
-      <CrashSheet
-        visible={showCrashSheet}
-        onClose={() => setShowCrashSheet(false)}
-        onCall911={dial911}
-        onSendRiderAlert={sendCrashRiderAlert}
-        isSendingAlert={isSendingAlert}
-        onEditMedicalId={() => router.push('/medical-id')}
-      />
+      <Modal
+        visible={showRiderEdit}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setShowRiderEdit(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={v2Styles.sheet}>
+            <Text style={v2Styles.sheetTitle}>Rider & bike</Text>
+            <Text style={v2Styles.sheetLabel}>Bike weight ({resultWeightUnit})</Text>
+            <TextInput
+              accessibilityLabel="Bike weight"
+              value={riderEditBike}
+              onChangeText={setRiderEditBike}
+              keyboardType="decimal-pad"
+              style={v2Styles.sheetInput}
+            />
+            <Text style={v2Styles.sheetLabel}>You with gear ({resultWeightUnit})</Text>
+            <TextInput
+              accessibilityLabel="Body weight with gear"
+              value={riderEditRider}
+              onChangeText={setRiderEditRider}
+              keyboardType="decimal-pad"
+              style={v2Styles.sheetInput}
+            />
+            <TouchableOpacity accessibilityRole="button" onPress={() => void saveRiderEdit()} style={v2Styles.sheetPrimary}>
+              <Text style={v2Styles.sheetPrimaryText}>RECALCULATE</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => {
+                setShowRiderEdit(false);
+                router.navigate('/profile');
+              }}
+              style={v2Styles.sheetLink}
+            >
+              <Text style={v2Styles.sheetLinkText}>Change bike in Rider & bike</Text>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" onPress={() => setShowRiderEdit(false)} style={v2Styles.sheetLink}>
+              <Text style={v2Styles.sheetLinkText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Save Modal */}
       <Modal
@@ -3879,4 +4007,39 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'center',
   },
+});
+
+const v2Styles = StyleSheet.create({
+  sheet: {
+    width: '92%',
+    marginBottom: 24,
+    maxWidth: 440,
+    alignSelf: 'center',
+    backgroundColor: V2.surface,
+    borderRadius: 24,
+    padding: 20,
+    gap: 10,
+  },
+  sheetTitle: { color: V2.white, fontSize: 26, fontWeight: '900', marginBottom: 4 },
+  sheetLabel: { color: V2.muted, fontSize: 15, fontWeight: '800' },
+  sheetInput: {
+    minHeight: MIN_TAP,
+    borderRadius: 16,
+    backgroundColor: V2.surface2,
+    color: V2.white,
+    fontSize: 22,
+    fontWeight: '800',
+    paddingHorizontal: 16,
+  },
+  sheetPrimary: {
+    minHeight: 72,
+    borderRadius: 24,
+    backgroundColor: V2.red,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  sheetPrimaryText: { color: V2.white, fontSize: 22, fontWeight: '900', letterSpacing: 1 },
+  sheetLink: { minHeight: MIN_TAP, alignItems: 'center', justifyContent: 'center' },
+  sheetLinkText: { color: V2.muted, fontSize: 16, fontWeight: '800' },
 });

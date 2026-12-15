@@ -7,37 +7,54 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { useSubscription } from '../_layout';
 import { BeginnerGuideProvider } from '@/lib/BeginnerGuideContext';
-import { RACING_FONT, RACING_THEME } from '@/lib/appTheme';
+import { RACING_THEME } from '@/lib/appTheme';
 import { AccessibilityText as Text } from '@/lib/accessibilityMode';
 import BeginnerGuide from '@/components/BeginnerGuide';
+import V2Header from '@/components/v2/V2Header';
+import { SOSProvider } from '@/lib/SOSContext';
+import { TabChromeContext } from '@/lib/TabChromeContext';
+import { MIN_TAP, V2 } from '@/lib/v2Theme';
 
 // v2: the guide was rebuilt around the Ride flow, so everyone sees the new one once.
 const TUTORIAL_STORAGE_KEY = 'wreckless_beginner_guide_seen_v2';
 
-/** Tabs shown in the bar, in order. Everything else is reached from More. */
-const VISIBLE_TABS = ['index', 'profile', 'more'] as const;
-const MORE_ROUTES = new Set(['more', 'ride-better', 'saved', 'map', 'settings', 'medical-id']);
+/** Tabs shown in the bar, in order. Everything else is reached from Jumps or Me. */
+const VISIBLE_TABS = ['index', 'jumps', 'me'] as const;
+const JUMPS_ROUTES = new Set(['jumps', 'saved', 'map']);
+const ME_ROUTES = new Set(['me', 'more', 'profile', 'ride-better', 'settings', 'medical-id']);
 
-const APP_THEME = {
-  accent: RACING_THEME.primary,
-  accentSoft: RACING_THEME.accentSoft,
-  tabBar: RACING_THEME.background,
-  tabBarBorder: RACING_THEME.primary,
-  inactive: RACING_THEME.textMuted,
-  text: RACING_THEME.text,
-  panel: RACING_THEME.background,
+/** Secondary screens get a v2 top bar (back + title + SOS) drawn by this layout. */
+const SECONDARY_TITLES: Record<string, { title: string; back: '/jumps' | '/me' }> = {
+  saved: { title: 'Saved spots', back: '/jumps' },
+  map: { title: 'Explore', back: '/jumps' },
+  profile: { title: 'Rider & bike', back: '/me' },
+  'ride-better': { title: 'Safety', back: '/me' },
+  'medical-id': { title: 'Medical ID', back: '/me' },
+  settings: { title: 'Settings', back: '/me' },
+  more: { title: 'More', back: '/me' },
 };
+
+function SecondaryHeader({ route }: { route: string }) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const config = SECONDARY_TITLES[route];
+  return (
+    <View style={{ paddingTop: insets.top, backgroundColor: V2.bg, borderBottomWidth: 1, borderBottomColor: V2.line }}>
+      <V2Header title={config?.title} onBack={() => router.navigate(config?.back ?? '/me')} />
+    </View>
+  );
+}
 
 const routeLabelMap: Record<string, string> = {
   index: 'Ride',
-  profile: 'Me',
-  more: 'More',
+  jumps: 'Jumps',
+  me: 'Me',
 };
 
 const routeIconMap: Record<string, keyof typeof Ionicons.glyphMap> = {
-  index: 'speedometer',
-  profile: 'person',
-  more: 'menu',
+  index: 'radio-button-on',
+  jumps: 'triangle',
+  me: 'person-circle',
 };
 
 type CustomTabBarProps = {
@@ -46,11 +63,13 @@ type CustomTabBarProps = {
     routes: { key: string; name: string }[];
   };
   navigateToTab: (routeKey: string) => void;
+  onTabPress: (routeName: string, isFocused: boolean, navigate: () => void) => void;
 };
 
 function CustomTabBar({
   state,
   navigateToTab,
+  onTabPress,
 }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
   const viewport = useWindowDimensions();
@@ -62,10 +81,8 @@ function CustomTabBar({
       style={[
         styles.tabRail,
         {
-          backgroundColor: APP_THEME.tabBar,
-          borderTopColor: APP_THEME.tabBarBorder,
-          paddingBottom: insets.bottom + (isCompactViewport ? 2 : 8),
-          paddingTop: isCompactViewport ? 3 : 6,
+          paddingBottom: insets.bottom + (isCompactViewport ? 4 : 8),
+          paddingTop: 6,
         },
       ]}
     >
@@ -74,7 +91,8 @@ function CustomTabBar({
         .map((route) => {
         const isFocused =
           state.routes[state.index]?.key === route.key ||
-          (route.name === 'more' && !!currentRoute && MORE_ROUTES.has(currentRoute));
+          (route.name === 'jumps' && !!currentRoute && JUMPS_ROUTES.has(currentRoute)) ||
+          (route.name === 'me' && !!currentRoute && ME_ROUTES.has(currentRoute));
 
         return (
           <Pressable
@@ -83,32 +101,20 @@ function CustomTabBar({
             accessibilityLabel={routeLabelMap[route.name] ?? route.name}
             accessibilityState={{ selected: isFocused }}
             onPress={() => {
-              navigateToTab(route.key);
+              onTabPress(route.name, isFocused, () => navigateToTab(route.key));
             }}
-            style={[
-              styles.tabButton,
-              isFocused && {
-                backgroundColor: RACING_THEME.primary,
-                borderWidth: 1,
-                borderColor: RACING_THEME.accent,
-                borderRadius: 7,
-                shadowColor: RACING_THEME.primary,
-                shadowOpacity: 0.45,
-                shadowRadius: 8,
-              },
-              isCompactViewport && styles.compactTabButton,
-            ]}
+            style={styles.tabButton}
           >
             <Ionicons
               name={routeIconMap[route.name] ?? 'ellipse'}
-              size={isCompactViewport ? 18 : 20}
-              color={isFocused ? RACING_THEME.text : APP_THEME.inactive}
+              size={26}
+              color={isFocused ? V2.red : V2.dim}
             />
             <Text
               style={[
                 styles.tabLabel,
                 isCompactViewport && styles.compactTabLabel,
-                { color: isFocused ? RACING_THEME.text : APP_THEME.inactive },
+                { color: isFocused ? V2.red : V2.muted },
               ]}
             >
               {routeLabelMap[route.name] ?? route.name}
@@ -129,6 +135,23 @@ export default function TabLayout() {
   const router = useRouter();
   const [showTutorial, setShowTutorial] = useState(false);
   const [tutorialStorageError, setTutorialStorageError] = useState(false);
+  const [tabBarHidden, setTabBarHidden] = useState(false);
+  const rideReselectRef = React.useRef<(() => void) | null>(null);
+  const tabChrome = React.useMemo(
+    () => ({
+      setTabBarHidden,
+      setRideReselectHandler: (handler: (() => void) | null) => {
+        rideReselectRef.current = handler;
+      },
+    }),
+    []
+  );
+  const handleTabPress = useCallback((routeName: string, isFocused: boolean, navigate: () => void) => {
+    if (routeName === 'index' && isFocused) {
+      rideReselectRef.current?.();
+    }
+    navigate();
+  }, []);
 
   // Kept for screens that still report layout targets; the full-screen guide
   // no longer points at on-screen elements.
@@ -193,23 +216,26 @@ export default function TabLayout() {
         </View>
       )}
 
+      <SOSProvider>
+      <TabChromeContext.Provider value={tabChrome}>
       <BeginnerGuideProvider value={{ startBeginnerGuide, reportGuideTarget }}>
         {/* Only VISIBLE_TABS are drawn in the bar. The other screens stay routable
             (no `href: null`, which now redirects hidden tabs) and are opened from More. */}
         <Tabs
-          screenOptions={{
-            headerShown: false,
+          screenOptions={({ route }) => ({
+            headerShown: route.name in SECONDARY_TITLES,
+            header: () => <SecondaryHeader route={route.name} />,
             lazy: true,
-            sceneStyle: { backgroundColor: RACING_THEME.background },
+            sceneStyle: { backgroundColor: V2.bg },
             tabBarStyle: { display: 'none' },
             tabBarShowLabel: false,
-          }}
+          })}
           tabBar={(props) => {
-            if (props.state.routes[props.state.index]?.name === 'settings') {
+            if (tabBarHidden || props.state.routes[props.state.index]?.name === 'settings') {
               return null;
             }
             return (
-              <CustomTabBar {...props} />
+              <CustomTabBar {...props} onTabPress={handleTabPress} />
             );
           }}
         >
@@ -244,9 +270,21 @@ export default function TabLayout() {
             }}
           />
           <Tabs.Screen
-            name="profile"
+            name="jumps"
+            options={{
+              title: 'Jumps',
+            }}
+          />
+          <Tabs.Screen
+            name="me"
             options={{
               title: 'Me',
+            }}
+          />
+          <Tabs.Screen
+            name="profile"
+            options={{
+              title: 'Rider & bike',
             }}
           />
           <Tabs.Screen
@@ -268,6 +306,8 @@ export default function TabLayout() {
           />
         </Tabs>
       </BeginnerGuideProvider>
+      </TabChromeContext.Provider>
+      </SOSProvider>
 
       {showTutorial && (
         <BeginnerGuide onFinish={(options) => void finishTutorial(options)} storageError={tutorialStorageError} />
@@ -299,48 +339,26 @@ const styles = StyleSheet.create({
   tabRail: {
     width: '100%',
     flexDirection: 'row',
-    borderTopWidth: 2,
-    borderTopColor: RACING_THEME.primary,
-    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: V2.line,
     paddingHorizontal: 4,
     justifyContent: 'space-around',
-    backgroundColor: RACING_THEME.background,
-    shadowColor: RACING_THEME.primary,
-    shadowOpacity: 0.32,
-    shadowRadius: 10,
-    elevation: 8,
+    backgroundColor: '#0E0E11',
   },
   tabButton: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-    minHeight: 58,
-    marginHorizontal: 1,
-    paddingHorizontal: 2,
+    gap: 3,
+    minHeight: MIN_TAP + 6,
     paddingVertical: 4,
-    borderWidth: 1,
-    borderTopColor: RACING_THEME.borderSubtle,
-    borderBottomColor: RACING_THEME.borderSubtle,
-    borderLeftColor: RACING_THEME.borderSubtle,
-    borderRightColor: RACING_THEME.borderSubtle,
-    borderRadius: 7,
-    backgroundColor: RACING_THEME.background,
-  },
-  compactTabButton: {
-    minHeight: 50,
-    gap: 1,
-    paddingVertical: 2,
   },
   tabLabel: {
-    fontFamily: RACING_FONT.display,
-    fontSize: 14,
-    fontStyle: 'italic',
-    letterSpacing: 0.25,
+    fontSize: 16,
+    fontWeight: '900',
     textAlign: 'center',
   },
   compactTabLabel: {
-    fontSize: 12,
-    letterSpacing: 0,
+    fontSize: 15,
   },
 });

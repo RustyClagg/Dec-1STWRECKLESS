@@ -1,69 +1,109 @@
-import React from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { AccessibilityModeButton, AccessibilityText as Text } from '@/lib/accessibilityMode';
-import { RACING_FONT, RACING_THEME } from '@/lib/appTheme';
-import NeedHelpButton from './NeedHelpButton';
-import RuleOfTheRide from './RuleOfTheRide';
-
-const LOGO = require('../assets/images/wreckless-racing-logo.jpeg');
+import { useRouter } from 'expo-router';
+import Svg, { Line, Path, Polygon } from 'react-native-svg';
+import { AccessibilityText as Text } from '@/lib/accessibilityMode';
+import type { CalculationResult } from '@/lib/appSupport';
+import { getGoldenRule, getGoldenRuleNumber, GOLDEN_RULES, type GoldenRuleId } from '@/lib/goldenRules';
+import { loadGoldenRulesProgress, pickRuleOfTheRide } from '@/lib/goldenRulesProgress';
+import { speedWindow, timeAgo, useRecentScans, type RecentScan } from '@/lib/recentScans';
+import type { ScanConfidence } from '@/lib/scanConfidence';
+import { formatAccuracy, type GpsState } from '@/lib/useGpsStatus';
+import { MIN_TAP, MONO, RADIUS, V2 } from '@/lib/v2Theme';
+import V2Header, { SOSPill } from './v2/V2Header';
 
 export const SAFETY_LINE = 'Start slow and build up. This is a ballpark only — every jump, bike and surface is different.';
 
+/** Kept for the legacy scan screens, which still draw their own header. */
+export function SOSButton(_props: { onPress?: () => void }) {
+  return <SOSPill />;
+}
+
 /* ------------------------------------------------------------------ */
-/* Shared header with the always-visible SOS button                    */
+/* Small shared pieces                                                 */
 /* ------------------------------------------------------------------ */
 
-type RideHeaderProps = {
-  onSOS: () => void;
-  onBack?: () => void;
-  onHelp?: () => void;
-  title?: string;
-};
-
-export function RideHeader({ onSOS, onBack, onHelp, title }: RideHeaderProps) {
-  return (
-    <View style={styles.header}>
-      <View style={styles.headerLeft}>
-        {onBack ? (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Back to Ride"
-            onPress={onBack}
-            style={styles.iconButton}
-            hitSlop={8}
-          >
-            <Ionicons name="arrow-back" size={26} color={RACING_THEME.text} />
-          </TouchableOpacity>
-        ) : null}
-        {title ? (
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {title}
-          </Text>
-        ) : (
-          <Image source={LOGO} style={styles.headerLogo} resizeMode="contain" accessibilityLabel="Wreck-Less" />
-        )}
-      </View>
-      <View style={styles.headerRight}>
-        <AccessibilityModeButton />
-        {onHelp && <NeedHelpButton onPress={onHelp} />}
-        <SOSButton onPress={onSOS} />
-      </View>
+function Chip({
+  label,
+  tone,
+  onPress,
+  dot,
+}: {
+  label: string;
+  tone: 'good' | 'warn' | 'bad' | 'neutral';
+  onPress?: () => void;
+  dot?: boolean;
+}) {
+  const color = tone === 'good' ? V2.hold : tone === 'warn' ? V2.alert : tone === 'bad' ? V2.slower : V2.muted;
+  const bg = tone === 'good' ? V2.holdSoft : tone === 'warn' ? V2.alertSoft : V2.surface2;
+  const content = (
+    <View style={[styles.chip, { backgroundColor: bg }]}>
+      {dot ? <View style={[styles.chipDot, { backgroundColor: color }]} /> : null}
+      <Text style={[styles.chipText, { color }]}>{label}</Text>
     </View>
+  );
+  if (!onPress) return content;
+  return (
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={12}>
+      {content}
+    </TouchableOpacity>
   );
 }
 
-export function SOSButton({ onPress }: { onPress: () => void }) {
+function RuleOfTheRideCard() {
+  const router = useRouter();
+  const [ruleId, setRuleId] = useState<GoldenRuleId | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    void loadGoldenRulesProgress().then(() => {
+      if (mounted) setRuleId(pickRuleOfTheRide());
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+  if (!ruleId) return null;
+  const rule = getGoldenRule(ruleId);
   return (
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel="SOS. Crashed? Call 911 or alert nearby riders."
-      onPress={onPress}
-      style={styles.sosButton}
-      hitSlop={6}
+      accessibilityHint="Opens the 10 Golden Rules"
+      onPress={() => router.navigate('/ride-better')}
+      style={styles.ruleCard}
     >
-      <Ionicons name="warning" size={18} color="#FFFFFF" />
-      <Text style={styles.sosText}>SOS</Text>
+      <Text style={styles.ruleKicker}>
+        RULE OF THE RIDE{'  '}
+        {getGoldenRuleNumber(ruleId)}/{GOLDEN_RULES.length}
+      </Text>
+      <Text style={styles.ruleText}>{rule.headline}</Text>
+    </TouchableOpacity>
+  );
+}
+
+export function RecentJumpRow({ scan, onPress }: { scan: RecentScan; onPress: () => void }) {
+  const { low, high, unit } = speedWindow(scan.result);
+  const distanceUnit = scan.result.input_data.unit_system === 'metric' ? 'm' : 'ft';
+  const gap = Math.round(scan.result.input_data.gap_distance);
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`${scan.name}, ${gap} ${distanceUnit}, target ${low} to ${high} ${unit}`}
+      onPress={onPress}
+      style={styles.recentRow}
+    >
+      <View style={styles.recentCopy}>
+        <Text style={styles.recentTitle} numberOfLines={1}>
+          {scan.name} · {gap} {distanceUnit}
+        </Text>
+        <Text style={styles.recentSub}>
+          {timeAgo(scan.createdAt)}
+          {scan.confidence.level === 'low' ? ' · low confidence' : ''}
+        </Text>
+      </View>
+      <Text style={[styles.recentSpeed, scan.confidence.level === 'low' && { color: V2.alert }]}>
+        {low}–{high} {unit}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -74,51 +114,91 @@ export function SOSButton({ onPress }: { onPress: () => void }) {
 
 type RideHomeProps = {
   onScan: () => void;
-  onSOS: () => void;
+  onOpenScan: (scan: RecentScan) => void;
   onHelp: () => void;
   onEnterManually: () => void;
-  lastResult?: { speed: number; unit: string } | null;
-  onOpenLastResult?: () => void;
+  gpsState: GpsState;
+  gpsAccuracyM: number | null;
+  onEnableGps: () => void;
+  metric: boolean;
 };
 
-export function RideHome({ onScan, onSOS, onHelp, onEnterManually, lastResult, onOpenLastResult }: RideHomeProps) {
+export function RideHome({
+  onScan,
+  onOpenScan,
+  onHelp,
+  onEnterManually,
+  gpsState,
+  gpsAccuracyM,
+  onEnableGps,
+  metric,
+}: RideHomeProps) {
+  const { scans } = useRecentScans();
+  const gpsChip =
+    gpsState === 'locked' && gpsAccuracyM !== null
+      ? {
+          label: `GPS locked ${formatAccuracy(gpsAccuracyM, metric)}`,
+          tone: (gpsAccuracyM <= 10 ? 'good' : gpsAccuracyM <= 30 ? 'warn' : 'bad') as 'good' | 'warn' | 'bad',
+        }
+      : gpsState === 'searching' || gpsState === 'checking' || gpsState === 'locked'
+        ? { label: 'Finding GPS…', tone: 'neutral' as const }
+        : { label: 'GPS off · tap to turn on', tone: 'warn' as const };
+
   return (
     <View style={styles.screen}>
-      <RideHeader onSOS={onSOS} onHelp={onHelp} />
+      <V2Header />
       <ScrollView contentContainerStyle={styles.homeBody} showsVerticalScrollIndicator={false}>
-        <Text style={styles.kicker}>PULL UP · SCAN · POCKET IT</Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Scan jump"
-          accessibilityHint="Measure angle, height, gap and landing to get a ballpark speed"
-          onPress={onScan}
-          style={styles.scanButton}
-          testID="scan-jump-button"
-        >
-          <Ionicons name="scan" size={78} color="#FFFFFF" />
-          <Text style={styles.scanText}>SCAN JUMP</Text>
-          <Text style={styles.scanSub}>Angle · Height · Gap · Landing</Text>
-        </TouchableOpacity>
+        <View style={styles.chipRow}>
+          <Chip
+            label={gpsChip.label}
+            tone={gpsChip.tone}
+            dot
+            onPress={gpsState === 'off' ? onEnableGps : undefined}
+          />
+          {/* The jump math runs on the device (no signal needed). */}
+          <Chip label="Offline ready" tone="neutral" />
+        </View>
 
-        <RuleOfTheRide />
+        <View>
+          <Text style={styles.hero}>Ready to ride</Text>
+          <Text style={styles.heroSub}>Pull up · scan · phone in pocket</Text>
+        </View>
 
-        {lastResult && onOpenLastResult ? (
-          <TouchableOpacity accessibilityRole="button" onPress={onOpenLastResult} style={styles.lastResult}>
-            <Ionicons name="headset" size={20} color={RACING_THEME.accent} />
-            <Text style={styles.lastResultText}>
-              Last jump ≈ {Math.round(lastResult.speed)} {lastResult.unit} · open Pocket Mode
-            </Text>
+        <View style={styles.scanWrap}>
+          <View style={styles.scanRingOuter} />
+          <View style={styles.scanRingInner} />
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Scan jump"
+            accessibilityHint="Three steps: takeoff, lip, landing. Then you get a target speed."
+            onPress={onScan}
+            style={styles.scanButton}
+            testID="scan-jump-button"
+          >
+            <Text style={styles.scanText}>SCAN</Text>
+            <Text style={styles.scanText}>JUMP</Text>
+            <Text style={styles.scanSub}>takeoff · lip · landing</Text>
           </TouchableOpacity>
+        </View>
+
+        <RuleOfTheRideCard />
+
+        <Text style={styles.sectionLabel}>RECENT</Text>
+        {scans.length === 0 ? (
+          <View style={styles.emptyRecent}>
+            <Text style={styles.emptyRecentText}>Your scanned jumps show up here.</Text>
+          </View>
         ) : (
-          <TouchableOpacity accessibilityRole="button" onPress={onEnterManually} style={styles.lastResult}>
-            <Ionicons name="create-outline" size={18} color={RACING_THEME.textSecondary} />
-            <Text style={[styles.lastResultText, styles.mutedLink]}>Know the numbers? Enter manually</Text>
-          </TouchableOpacity>
+          scans.slice(0, 3).map((scan) => <RecentJumpRow key={scan.id} scan={scan} onPress={() => onOpenScan(scan)} />)
         )}
 
-        <View style={styles.safetyRow}>
-          <Ionicons name="information-circle" size={18} color={RACING_THEME.accent} />
-          <Text style={styles.safetyText}>{SAFETY_LINE}</Text>
+        <View style={styles.linkRow}>
+          <TouchableOpacity accessibilityRole="button" onPress={onEnterManually} style={styles.textLink}>
+            <Text style={styles.textLinkLabel}>Enter numbers manually</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" onPress={onHelp} style={styles.textLink}>
+            <Text style={styles.textLinkLabel}>How it works</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </View>
@@ -126,120 +206,204 @@ export function RideHome({ onScan, onSOS, onHelp, onEnterManually, lastResult, o
 }
 
 /* ------------------------------------------------------------------ */
-/* Ballpark result                                                     */
+/* Result                                                              */
 /* ------------------------------------------------------------------ */
 
+function JumpProfile({ result }: { result: CalculationResult }) {
+  const metric = result.input_data.unit_system === 'metric';
+  const d = metric ? 'm' : 'ft';
+  const { ramp_angle: angle, ramp_height: lip, gap_distance: gap, landing_height: landing } = result.input_data;
+  const W = 320;
+  const H = 150;
+  const ground = 128;
+  // Not to scale: a readable sketch of the shape with the real numbers on it.
+  const rampTop = ground - 52;
+  const rampFoot = 40;
+  const lipX = 110;
+  const landX = 230;
+  const landTop = Math.max(40, Math.min(ground - 16, rampTop - Math.sign(landing) * 22));
+  return (
+    <View style={styles.profileCard}>
+      <View style={styles.profileLabels}>
+        <Text style={styles.profileLabel}>
+          Gap {Math.round(gap * 10) / 10} {d}
+        </Text>
+        <Text style={styles.profileLabel}>Face {Math.round(angle)}°</Text>
+      </View>
+      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`}>
+        <Line x1={0} y1={ground} x2={W} y2={ground} stroke={V2.line} strokeWidth={2} />
+        <Polygon points={`${rampFoot},${ground} ${lipX},${rampTop} ${lipX},${ground}`} fill="#7A5C3E" />
+        <Polygon points={`${landX},${landTop} ${landX + 16},${landTop} ${W - 6},${ground} ${landX},${ground}`} fill="#6B5034" />
+        <Path
+          d={`M ${lipX} ${rampTop - 4} Q ${(lipX + landX) / 2} ${rampTop - 78} ${landX + 8} ${landTop - 4}`}
+          stroke={V2.hold}
+          strokeWidth={4}
+          fill="none"
+        />
+      </Svg>
+      <View style={styles.profileLabels}>
+        <Text style={styles.profileLabel}>
+          Lip {Math.round(lip * 10) / 10} {d}
+        </Text>
+        <Text style={styles.profileLabel}>
+          Landing {landing > 0 ? '+' : ''}
+          {Math.round(landing * 10) / 10} {d}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 type RideResultProps = {
-  requiredSpeed: number;
-  recommendedSpeed: number;
-  unit: string;
-  warnings?: string[];
+  name: string;
+  scannedAt: number;
+  result: CalculationResult;
+  confidence: ScanConfidence;
+  riderLine: string;
+  riderSub: string;
   isStartingPocket: boolean;
   pocketStatus: string;
   onStartPocket: () => void;
+  onEditRider: () => void;
   onDetails: () => void;
   onSave: () => void;
   onRescan: () => void;
   onBack: () => void;
-  onSOS: () => void;
 };
 
 export function RideResult({
-  requiredSpeed,
-  recommendedSpeed,
-  unit,
-  warnings,
+  name,
+  scannedAt,
+  result,
+  confidence,
+  riderLine,
+  riderSub,
   isStartingPocket,
   pocketStatus,
   onStartPocket,
+  onEditRider,
   onDetails,
   onSave,
   onRescan,
   onBack,
-  onSOS,
 }: RideResultProps) {
-  const low = Math.round(requiredSpeed);
-  const high = Math.max(low, Math.round(recommendedSpeed));
+  const { low, high, unit } = speedWindow(result);
+  const locked = confidence.level === 'high';
+  const targetText = low === high ? `${low}` : `${low}–${high}`;
+  // Mono digits are ~0.6em wide; shrink long ranges so they never get cut off (web has no auto-fit).
+  const targetSize = targetText.length <= 5 ? 84 : targetText.length === 6 ? 70 : 58;
   return (
     <View style={styles.screen}>
-      <RideHeader onSOS={onSOS} onBack={onBack} title="BALLPARK" />
+      <V2Header onBack={onBack} />
       <ScrollView contentContainerStyle={styles.resultBody} showsVerticalScrollIndicator={false}>
-        <View style={styles.speedBlock} accessible accessibilityLabel={`About ${low} to ${high} ${unit}`}>
-          <Text style={styles.approx}>ABOUT</Text>
-          <View style={styles.speedRow}>
-            <Text style={styles.speedNumber} testID="ballpark-speed">
-              {low}
+        <View>
+          <Text style={styles.resultTitle}>{name}</Text>
+          <Text style={styles.heroSub}>Scanned {timeAgo(scannedAt)}</Text>
+        </View>
+
+        <JumpProfile result={result} />
+
+        <View accessible accessibilityLabel={`Target at the lip: ${low} to ${high} ${unit}`}>
+          <Text style={styles.sectionLabel}>TARGET AT THE LIP</Text>
+          <View style={styles.targetRow}>
+            <Text
+              style={[styles.targetNumber, { fontSize: targetSize, lineHeight: targetSize * 1.1 }]}
+              numberOfLines={1}
+              testID="ballpark-speed"
+            >
+              {targetText}
             </Text>
-            <Text style={styles.speedUnit}>{unit.toUpperCase()}</Text>
+            <Text style={styles.targetUnit}>{unit}</Text>
           </View>
-          <Text style={styles.holdZone}>
-            Hold {low}–{high} {unit} at the lip
+        </View>
+
+        <View
+          accessibilityRole="summary"
+          style={[styles.confidenceCard, locked ? styles.confidenceHigh : styles.confidenceLow]}
+          testID="confidence-card"
+        >
+          <Text style={[styles.confidenceTitle, { color: locked ? V2.hold : V2.alert }]}>
+            {locked ? '✓ High confidence' : '! Low confidence'}
           </Text>
+          <Text style={[styles.confidenceSub, { color: locked ? V2.holdInk : '#FFD98A' }]}>
+            {locked
+              ? `All 3 points locked · est. error ±${confidence.error} ${confidence.unit}`
+              : `${confidence.reasons.join(' · ')}`}
+          </Text>
+        </View>
+
+        <View style={styles.riderRow}>
+          <View style={styles.riderCopy}>
+            <Text style={styles.riderLabel}>Rider</Text>
+            <Text style={styles.riderValue} numberOfLines={1}>
+              {riderLine}
+            </Text>
+            <Text style={styles.riderSub}>{riderSub}</Text>
+          </View>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Edit rider and bike" onPress={onEditRider} style={styles.editButton}>
+            <Text style={styles.editText}>Edit</Text>
+          </TouchableOpacity>
         </View>
 
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Start Pocket Mode"
-          accessibilityHint="Uses GPS speed and speaks faster, slower, or hold it on your approach"
+          accessibilityLabel={locked ? 'Start Pocket Mode' : 'Pocket Mode locked. Rescan to unlock.'}
+          accessibilityState={{ disabled: !locked || isStartingPocket }}
           onPress={onStartPocket}
-          disabled={isStartingPocket}
-          style={styles.pocketButton}
+          disabled={!locked || isStartingPocket}
+          style={[styles.pocketButton, !locked && styles.pocketButtonLocked]}
           testID="start-pocket-mode"
         >
           {isStartingPocket ? (
-            <ActivityIndicator color="#FFFFFF" size="large" />
+            <ActivityIndicator color={V2.white} size="large" />
+          ) : locked ? (
+            <>
+              <Text style={styles.pocketTitle} numberOfLines={1} adjustsFontSizeToFit>
+                START POCKET MODE
+              </Text>
+              <Text style={styles.pocketSub}>Phone in pocket · voice + vibration cues</Text>
+            </>
           ) : (
             <>
-              <Ionicons name="headset" size={40} color="#FFFFFF" />
-              <View style={styles.pocketCopy}>
-                <Text style={styles.pocketTitle} numberOfLines={1} adjustsFontSizeToFit>
-                  START POCKET MODE
+              <View style={styles.lockedRow}>
+                <Ionicons name="lock-closed" size={24} color={V2.dim} />
+                <Text style={[styles.pocketTitle, styles.pocketTitleLocked]} numberOfLines={1}>
+                  POCKET MODE
                 </Text>
-                <Text style={styles.pocketSub}>Phone in pocket · listen for FASTER / HOLD IT / SLOWER</Text>
               </View>
+              <Text style={[styles.pocketSub, styles.pocketSubLocked]}>Rescan to unlock</Text>
             </>
           )}
         </TouchableOpacity>
         {!!pocketStatus && !isStartingPocket && <Text style={styles.pocketError}>{pocketStatus}</Text>}
 
+        <TouchableOpacity accessibilityRole="button" onPress={onRescan} style={styles.rescan} testID="rescan">
+          <Text style={styles.rescanText}>Rescan</Text>
+        </TouchableOpacity>
+
         <View style={styles.secondaryRow}>
-          <SecondaryAction icon="analytics" label="Details" onPress={onDetails} />
-          <SecondaryAction icon="bookmark" label="Save spot" onPress={onSave} />
-          <SecondaryAction icon="scan" label="Rescan" onPress={onRescan} />
+          <TouchableOpacity accessibilityRole="button" onPress={onDetails} style={styles.secondaryButton}>
+            <Ionicons name="analytics" size={20} color={V2.white} />
+            <Text style={styles.secondaryText}>Details</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" onPress={onSave} style={styles.secondaryButton}>
+            <Ionicons name="bookmark" size={20} color={V2.white} />
+            <Text style={styles.secondaryText}>Save spot</Text>
+          </TouchableOpacity>
         </View>
 
-        {!!warnings?.length && (
-          <View style={styles.warningBox} accessibilityRole="alert">
-            <Ionicons name="warning" size={16} color={RACING_THEME.accent} />
-            <Text style={styles.warningText} numberOfLines={3}>
-              {warnings.join(' • ')}
-            </Text>
+        {!!result.warnings?.length && (
+          <View style={styles.noteBox} accessibilityRole="alert">
+            <Text style={styles.noteText}>{result.warnings.join(' • ')}</Text>
           </View>
         )}
-
-        <View style={styles.safetyRow}>
-          <Ionicons name="information-circle" size={18} color={RACING_THEME.accent} />
-          <Text style={styles.safetyText}>{SAFETY_LINE}</Text>
+        <View style={styles.noteBox}>
+          <Text style={styles.noteText}>
+            If confidence is low, Pocket Mode stays locked until you rescan. {SAFETY_LINE}
+          </Text>
         </View>
       </ScrollView>
     </View>
-  );
-}
-
-function SecondaryAction({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity accessibilityRole="button" onPress={onPress} style={styles.secondaryButton}>
-      <Ionicons name={icon} size={20} color={RACING_THEME.text} />
-      <Text style={styles.secondaryText}>{label}</Text>
-    </TouchableOpacity>
   );
 }
 
@@ -254,248 +418,262 @@ type PocketModeProps = {
   recommendedSpeed: number;
   unit: string;
   onStop: () => void;
-  onSOS: () => void;
 };
 
-const CUE_COLORS: Record<string, string> = {
-  FASTER: '#FFB81C',
-  'HOLD IT': '#3DDC84',
-  SLOWER: '#FF3B3B',
+const CUE_STYLE: Record<string, { bg: string; ink: string; label: string; bar: number; how: string }> = {
+  FASTER: { bg: V2.faster, ink: V2.white, label: 'FASTER', bar: 2, how: 'Blue + rising buzz' },
+  'HOLD IT': { bg: V2.hold, ink: V2.black, label: 'HOLD', bar: 1, how: 'Green + steady buzz' },
+  SLOWER: { bg: V2.slower, ink: V2.white, label: 'SLOWER', bar: 0, how: 'Red + falling buzz' },
 };
 
-export function PocketMode({ cue, currentSpeed, requiredSpeed, recommendedSpeed, unit, onStop, onSOS }: PocketModeProps) {
-  const [stopHint, setStopHint] = React.useState(false);
-  const cueColor = CUE_COLORS[cue] ?? RACING_THEME.textSecondary;
-  const isCue = cue in CUE_COLORS;
+const HOLD_TO_STOP_MS = 1200;
+
+export function PocketMode({ cue, currentSpeed, requiredSpeed, recommendedSpeed, unit, onStop }: PocketModeProps) {
+  const style = CUE_STYLE[cue];
+  const bg = style?.bg ?? V2.bg;
+  const ink = style?.ink ?? V2.white;
   const low = Math.round(requiredSpeed);
   const high = Math.max(low, Math.round(recommendedSpeed));
+  const [progress] = useState(() => new Animated.Value(0));
+  const [holding, setHolding] = useState(false);
+
+  const startHold = () => {
+    setHolding(true);
+    Animated.timing(progress, { toValue: 1, duration: HOLD_TO_STOP_MS, useNativeDriver: false }).start(({ finished }) => {
+      if (finished) onStop();
+    });
+  };
+  const cancelHold = () => {
+    setHolding(false);
+    progress.stopAnimation();
+    Animated.timing(progress, { toValue: 0, duration: 150, useNativeDriver: false }).start();
+  };
+
   return (
-    <View style={styles.screen}>
-      <RideHeader onSOS={onSOS} title="POCKET MODE" />
-      <View style={styles.pocketBody}>
+    <View style={[styles.pocketRoot, { backgroundColor: bg }]}>
+      <View style={styles.pocketTop}>
         <View style={styles.liveRow}>
-          <View style={styles.liveDot} />
-          <Text style={styles.liveText}>LISTENING TO GPS · SPEAKING CUES</Text>
+          <View style={[styles.liveDot, { backgroundColor: ink }]} />
+          <Text style={[styles.liveText, { color: ink }]}>POCKET MODE · LIVE</Text>
         </View>
+        <SOSPill outlined />
+      </View>
+
+      <View style={styles.pocketCenter}>
         <Text
           accessibilityLiveRegion="polite"
-          style={[styles.cueText, { color: cueColor }, !isCue && styles.cueWaiting]}
-          numberOfLines={2}
+          style={[styles.cueWord, { color: ink }, !style && styles.cueWaiting]}
+          numberOfLines={1}
           adjustsFontSizeToFit
         >
-          {cue || 'WAITING FOR GPS…'}
+          {style ? style.label : 'WAITING FOR GPS'}
         </Text>
-        <View style={styles.liveSpeedRow}>
-          <Text style={styles.liveSpeed}>{currentSpeed === null ? '--' : Math.round(currentSpeed)}</Text>
-          <Text style={styles.liveSpeedUnit}>{unit.toUpperCase()} NOW</Text>
+        <Text style={[styles.liveSpeed, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit>
+          {currentSpeed === null ? '--' : Math.round(currentSpeed)}
+        </Text>
+        <Text style={[styles.liveUnit, { color: ink }]}>{unit}</Text>
+
+        <View style={styles.bars}>
+          {[0, 1, 2].map((index) => (
+            <View
+              key={index}
+              style={[
+                styles.bar,
+                { backgroundColor: ink, opacity: style && style.bar === index ? 1 : 0.28 },
+              ]}
+            />
+          ))}
         </View>
-        <Text style={styles.targetText}>
+        <Text style={[styles.targetLine, { color: ink }]}>
           Target {low}–{high} {unit}
         </Text>
-
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Stop Pocket Mode"
-          accessibilityHint="Press and hold to stop, so it does not stop by accident in your pocket"
-          onPress={() => setStopHint(true)}
-          onLongPress={onStop}
-          delayLongPress={600}
-          style={styles.stopButton}
-          testID="stop-pocket-mode"
-        >
-          <Ionicons name="stop-circle" size={36} color="#FFFFFF" />
-          <Text style={styles.stopText}>HOLD TO STOP</Text>
-        </TouchableOpacity>
-        <Text style={styles.pocketFoot}>
-          {stopHint
-            ? 'Press and hold the button for a moment to stop.'
-            : 'Screen stays on so cues keep coming. GPS lags a second or two — ballpark only.'}
-        </Text>
       </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Stop Pocket Mode"
+        accessibilityHint="Press and hold to stop, so it does not stop by accident in your pocket"
+        onPressIn={startHold}
+        onPressOut={cancelHold}
+        style={styles.stopButton}
+        testID="stop-pocket-mode"
+      >
+        <Animated.View
+          style={[
+            styles.stopFill,
+            { width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) },
+          ]}
+        />
+        <Text style={styles.stopText}>{holding ? 'KEEP HOLDING…' : 'HOLD TO STOP'}</Text>
+      </Pressable>
+      <Text style={[styles.pocketFoot, { color: ink }]}>
+        {style ? `${style.how} · ` : ''}Screen stays on. GPS lags 1–2 s — ballpark only.
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  header: {
+  screen: { flex: 1, backgroundColor: V2.bg },
+  homeBody: { paddingHorizontal: 18, paddingBottom: 24, gap: 16 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 60,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.pill,
   },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 4 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  headerLogo: { width: 84, height: 48 },
-  headerTitle: {
-    color: RACING_THEME.text,
-    fontFamily: RACING_FONT.display,
-    fontSize: 28,
-    lineHeight: 32,
-    letterSpacing: 0.5,
-  },
-  iconButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  sosButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    height: 44,
-    paddingHorizontal: 12,
-    borderRadius: 22,
+  chipDot: { width: 10, height: 10, borderRadius: 5 },
+  chipText: { fontSize: 15, fontWeight: '800' },
+  hero: { color: V2.white, fontSize: 40, fontWeight: '900', letterSpacing: -0.5 },
+  heroSub: { color: V2.muted, fontSize: 17, fontWeight: '500', marginTop: 2 },
+  scanWrap: { alignItems: 'center', justifyContent: 'center', height: 300, marginVertical: 4 },
+  scanRingOuter: {
+    position: 'absolute',
+    width: 296,
+    height: 296,
+    borderRadius: 148,
     borderWidth: 2,
-    borderColor: '#FFFFFF',
-    backgroundColor: '#E10600',
+    borderColor: 'rgba(232,16,16,0.22)',
   },
-  sosText: { color: '#FFFFFF', fontFamily: RACING_FONT.display, fontSize: 24, lineHeight: 28 },
-  homeBody: { flexGrow: 1, paddingHorizontal: 18, paddingBottom: 12, justifyContent: 'center', gap: 14 },
-  kicker: {
-    color: RACING_THEME.textSecondary,
-    fontFamily: RACING_FONT.display,
-    fontSize: 22,
-    lineHeight: 24,
-    letterSpacing: 2,
-    textAlign: 'center',
+  scanRingInner: {
+    position: 'absolute',
+    width: 268,
+    height: 268,
+    borderRadius: 134,
+    borderWidth: 2,
+    borderColor: 'rgba(232,16,16,0.45)',
   },
   scanButton: {
+    width: 236,
+    height: 236,
+    borderRadius: 118,
     alignItems: 'center',
     justifyContent: 'center',
-    aspectRatio: 1,
-    width: '100%',
-    maxWidth: 290,
-    maxHeight: 290,
-    alignSelf: 'center',
-    borderRadius: 999,
-    borderWidth: 6,
-    borderColor: '#FFFFFF',
-    backgroundColor: RACING_THEME.primary,
-    shadowColor: RACING_THEME.primary,
-    shadowOpacity: 0.6,
-    shadowRadius: 24,
+    backgroundColor: V2.red,
+    shadowColor: V2.red,
+    shadowOpacity: 0.5,
+    shadowRadius: 30,
     elevation: 12,
   },
-  scanText: {
-    color: '#FFFFFF',
-    fontFamily: RACING_FONT.display,
-    fontSize: 62,
-    lineHeight: 64,
-    marginTop: 6,
-  },
-  scanSub: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', opacity: 0.92 },
-  lastResult: {
-    flexDirection: 'row',
+  scanText: { color: V2.white, fontSize: 48, lineHeight: 52, fontWeight: '900', letterSpacing: 1 },
+  scanSub: { color: '#FFD6D6', fontSize: 14, fontWeight: '600', marginTop: 8 },
+  ruleCard: { backgroundColor: V2.surface, borderRadius: RADIUS.card, padding: 18, gap: 6, minHeight: MIN_TAP },
+  ruleKicker: { color: V2.red, fontSize: 13, fontWeight: '900', letterSpacing: 1 },
+  ruleText: { color: V2.white, fontSize: 20, fontWeight: '800', lineHeight: 26 },
+  sectionLabel: { color: V2.dim, fontSize: 14, fontWeight: '900', letterSpacing: 1.2 },
+  emptyRecent: {
+    minHeight: MIN_TAP,
+    borderRadius: RADIUS.card,
+    borderWidth: 1,
+    borderColor: V2.line,
+    borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    minHeight: 48,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: RACING_THEME.border,
-    backgroundColor: RACING_THEME.surface,
+    padding: 14,
   },
-  lastResultText: { color: RACING_THEME.text, fontSize: 15, fontWeight: '800', flexShrink: 1 },
-  mutedLink: { color: RACING_THEME.textSecondary },
-  safetyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 4 },
-  safetyText: { flex: 1, color: RACING_THEME.textSecondary, fontSize: 13, lineHeight: 18 },
-  resultBody: { paddingHorizontal: 18, paddingBottom: 24, gap: 16 },
-  speedBlock: { alignItems: 'center', paddingTop: 4 },
-  approx: {
-    color: RACING_THEME.textSecondary,
-    fontFamily: RACING_FONT.display,
-    fontSize: 26,
-    lineHeight: 28,
-    letterSpacing: 3,
-  },
-  speedRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  speedNumber: {
-    color: RACING_THEME.text,
-    fontFamily: RACING_FONT.display,
-    fontSize: 170,
-    lineHeight: 170,
-    includeFontPadding: false,
-  },
-  speedUnit: {
-    color: RACING_THEME.accent,
-    fontFamily: RACING_FONT.display,
-    fontSize: 44,
-    lineHeight: 64,
-    marginBottom: 14,
-  },
-  holdZone: { color: RACING_THEME.text, fontSize: 18, fontWeight: '800' },
-  pocketButton: {
+  emptyRecentText: { color: V2.muted, fontSize: 15, fontWeight: '600' },
+  recentRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    minHeight: 104,
+    gap: 12,
+    minHeight: 80,
     paddingHorizontal: 18,
-    borderRadius: 20,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    backgroundColor: RACING_THEME.primary,
+    borderRadius: RADIUS.card,
+    backgroundColor: V2.surface,
   },
-  pocketCopy: { flex: 1 },
-  pocketTitle: { color: '#FFFFFF', fontFamily: RACING_FONT.display, fontSize: 30, lineHeight: 34 },
-  pocketSub: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', lineHeight: 18 },
-  pocketError: { color: RACING_THEME.danger, fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  recentCopy: { flex: 1 },
+  recentTitle: { color: V2.white, fontSize: 19, fontWeight: '900' },
+  recentSub: { color: V2.muted, fontSize: 14, fontWeight: '500', marginTop: 2 },
+  recentSpeed: { color: V2.hold, fontSize: 19, fontWeight: '800', fontFamily: MONO },
+  linkRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  textLink: { minHeight: MIN_TAP, justifyContent: 'center', paddingHorizontal: 4 },
+  textLinkLabel: { color: V2.muted, fontSize: 15, fontWeight: '700', textDecorationLine: 'underline' },
+
+  resultBody: { paddingHorizontal: 18, paddingBottom: 28, gap: 16 },
+  resultTitle: { color: V2.white, fontSize: 40, fontWeight: '900' },
+  profileCard: { backgroundColor: V2.surface, borderRadius: RADIUS.card, padding: 16, gap: 4 },
+  profileLabels: { flexDirection: 'row', justifyContent: 'space-between' },
+  profileLabel: { color: V2.white, fontSize: 15, fontWeight: '800' },
+  targetRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  targetNumber: { color: V2.hold, fontWeight: '800', fontFamily: MONO, flexShrink: 1 },
+  targetUnit: { color: V2.muted, fontSize: 28, fontWeight: '600', marginBottom: 14 },
+  confidenceCard: { borderRadius: RADIUS.card, padding: 18, gap: 4 },
+  confidenceHigh: { backgroundColor: V2.holdSoft },
+  confidenceLow: { backgroundColor: V2.alertSoft, borderWidth: 2, borderColor: V2.alert },
+  confidenceTitle: { fontSize: 21, fontWeight: '900' },
+  confidenceSub: { fontSize: 15, fontWeight: '600', lineHeight: 21 },
+  riderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 80,
+    paddingLeft: 18,
+    borderRadius: RADIUS.card,
+    backgroundColor: V2.surface,
+  },
+  riderCopy: { flex: 1, paddingVertical: 12 },
+  riderLabel: { color: V2.dim, fontSize: 14, fontWeight: '800' },
+  riderValue: { color: V2.white, fontSize: 18, fontWeight: '800', marginTop: 2 },
+  riderSub: { color: V2.muted, fontSize: 15, fontWeight: '600', marginTop: 2 },
+  editButton: { minWidth: 88, minHeight: MIN_TAP, alignItems: 'center', justifyContent: 'center' },
+  editText: { color: V2.red, fontSize: 19, fontWeight: '900' },
+  pocketButton: {
+    minHeight: 112,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 18,
+    borderRadius: RADIUS.button,
+    backgroundColor: V2.red,
+  },
+  pocketButtonLocked: { backgroundColor: V2.surface2, borderWidth: 2, borderColor: V2.line },
+  pocketTitle: { color: V2.white, fontSize: 26, fontWeight: '900', letterSpacing: 0.5, textAlign: 'center' },
+  pocketTitleLocked: { color: V2.dim },
+  lockedRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pocketSub: { color: '#FFE0E0', fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  pocketSubLocked: { color: V2.alert, fontWeight: '900', fontSize: 18 },
+  pocketError: { color: V2.slower, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  rescan: { minHeight: MIN_TAP, alignItems: 'center', justifyContent: 'center' },
+  rescanText: { color: V2.muted, fontSize: 22, fontWeight: '900' },
   secondaryRow: { flexDirection: 'row', gap: 10 },
   secondaryButton: {
     flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    minHeight: 64,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: RACING_THEME.border,
-    backgroundColor: RACING_THEME.surface,
-  },
-  secondaryText: { color: RACING_THEME.text, fontSize: 13, fontWeight: '800' },
-  warningBox: {
-    flexDirection: 'row',
     gap: 8,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: RACING_THEME.accentBorder,
-    backgroundColor: RACING_THEME.accentSoft,
+    minHeight: MIN_TAP,
+    borderRadius: 18,
+    backgroundColor: V2.surface,
   },
-  warningText: { flex: 1, color: RACING_THEME.text, fontSize: 13, lineHeight: 18 },
-  pocketBody: { flex: 1, paddingHorizontal: 18, paddingBottom: 16, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  secondaryText: { color: V2.white, fontSize: 16, fontWeight: '800' },
+  noteBox: { borderRadius: RADIUS.card, borderWidth: 1, borderColor: V2.line, padding: 16 },
+  noteText: { color: V2.muted, fontSize: 15, lineHeight: 21 },
+
+  pocketRoot: { flex: 1, paddingHorizontal: 18, paddingBottom: 18 },
+  pocketTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 72 },
   liveRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  liveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#3DDC84' },
-  liveText: { color: RACING_THEME.textSecondary, fontSize: 13, fontWeight: '900', letterSpacing: 1 },
-  cueText: {
-    fontFamily: RACING_FONT.display,
-    fontSize: 104,
-    lineHeight: 108,
-    textAlign: 'center',
-  },
-  cueWaiting: { fontSize: 56, lineHeight: 60 },
-  liveSpeedRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  liveSpeed: { color: RACING_THEME.text, fontFamily: RACING_FONT.display, fontSize: 96, lineHeight: 96 },
-  liveSpeedUnit: {
-    color: RACING_THEME.textSecondary,
-    fontFamily: RACING_FONT.display,
-    fontSize: 26,
-    lineHeight: 30,
-    marginBottom: 12,
-  },
-  targetText: { color: RACING_THEME.text, fontSize: 18, fontWeight: '800' },
+  liveDot: { width: 12, height: 12, borderRadius: 6 },
+  liveText: { fontSize: 15, fontWeight: '900', letterSpacing: 1 },
+  pocketCenter: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  cueWord: { fontSize: 64, fontWeight: '900', letterSpacing: 1 },
+  cueWaiting: { fontSize: 28 },
+  liveSpeed: { fontSize: 180, lineHeight: 190, fontWeight: '800', fontFamily: MONO },
+  liveUnit: { fontSize: 28, fontWeight: '600', marginTop: -10 },
+  bars: { gap: 12, marginTop: 22, alignItems: 'center' },
+  bar: { width: 150, height: 34, borderRadius: 17 },
+  targetLine: { fontSize: 20, fontWeight: '900', marginTop: 16 },
   stopButton: {
-    flexDirection: 'row',
+    minHeight: 88,
+    borderRadius: RADIUS.button,
+    backgroundColor: 'rgba(0,0,0,0.78)',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    alignSelf: 'stretch',
-    minHeight: 84,
-    marginTop: 16,
-    borderRadius: 20,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    backgroundColor: '#2A2D33',
+    overflow: 'hidden',
   },
-  stopText: { color: '#FFFFFF', fontFamily: RACING_FONT.display, fontSize: 40, lineHeight: 44 },
-  pocketFoot: { color: RACING_THEME.textMuted, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  stopFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: V2.surface2 },
+  stopText: { color: V2.white, fontSize: 28, fontWeight: '900', letterSpacing: 1 },
+  pocketFoot: { fontSize: 14, fontWeight: '600', textAlign: 'center', marginTop: 10, opacity: 0.9 },
 });
